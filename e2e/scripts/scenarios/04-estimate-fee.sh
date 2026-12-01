@@ -17,8 +17,8 @@ if [[ ! -f acurast.json ]]; then
   exit 1
 fi
 
-OUT="$(run_acurast estimate-fee test-instant-match -o json 2>&1)"
-CODE=$?
+CODE=0
+OUT="$(run_acurast estimate-fee test-instant-match -o json 2>&1)" || CODE=$?
 assert_exit "$CODE" 0 "acurast estimate-fee"
 
 echo "OK: estimate-fee"

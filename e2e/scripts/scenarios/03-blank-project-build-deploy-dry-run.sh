@@ -29,8 +29,8 @@ npm install --silent
 npm run build --silent
 assert_file "dist/bundle.js"
 
-OUT="$(run_acurast deploy e2e-existing --dry-run --non-interactive --output json 2>&1)"
-CODE=$?
+CODE=0
+OUT="$(run_acurast deploy e2e-existing --dry-run --non-interactive --output json 2>&1)" || CODE=$?
 assert_exit "$CODE" 0 "acurast deploy --dry-run"
 assert_stdout_contains "$OUT" "Dry run, not deploying"
 assert_no_deploy_artifacts "$SCENARIO_DIR"

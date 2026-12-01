@@ -18,28 +18,28 @@ mkdir -p "$SCENARIO_DIR"
 cd "$SCENARIO_DIR"
 
 # Non-interactive: everything from flags.
+CODE=0
 OUT="$(run_acurast deploy vps --non-interactive --dry-run \
   --image ubuntu --min-memory 2GB --min-storage 10GB --min-compute-score 100 \
   --authorized-ssh-key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF7e2edummykey e2e@acurast" \
-  --duration 1h --output json 2>&1)"
-CODE=$?
+  --duration 1h --output json 2>&1)" || CODE=$?
 assert_exit "$CODE" 0 "acurast deploy vps --dry-run (non-interactive)"
 assert_stdout_contains "$OUT" "Dry run, not deploying"
 assert_no_deploy_artifacts "$SCENARIO_DIR"
 
 # VPS_* env vars: flags win, env fills the rest.
+CODE=0
 OUT="$(VPS_MIN_MEMORY=2GB VPS_DURATION=1h \
   VPS_AUTHORIZED_SSH_KEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF7e2edummykey e2e@acurast" \
-  run_acurast deploy vps --non-interactive --dry-run --output json 2>&1)"
-CODE=$?
+  run_acurast deploy vps --non-interactive --dry-run --output json 2>&1)" || CODE=$?
 assert_exit "$CODE" 0 "acurast deploy vps --dry-run (VPS_* env)"
 assert_stdout_contains "$OUT" "Dry run, not deploying"
 assert_no_deploy_artifacts "$SCENARIO_DIR"
 
 # Interactive wizard driven through a pseudo-tty; answers "yes" to persisting
 # the wizard answers as VPS_* variables in .env.
-OUT="$(run_vps_interactive_dry_run 2>&1)"
-CODE=$?
+CODE=0
+OUT="$(run_vps_interactive_dry_run 2>&1)" || CODE=$?
 assert_exit "$CODE" 0 "acurast deploy vps --dry-run (interactive wizard)"
 assert_stdout_contains "$OUT" "Dry run, not deploying"
 assert_no_deploy_artifacts "$SCENARIO_DIR"

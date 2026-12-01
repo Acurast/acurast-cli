@@ -110,6 +110,10 @@ export const addCommandLogin = (program: Command) => {
       'Pin this login to the current project (./.acurast) instead of the global (~/.acurast) login.'
     )
     .action(async (options: { network: CliNetwork; project?: boolean }) => {
-      await runLogin({ network: options.network, scope: options.project ? 'project' : 'global' })
+      const address = await runLogin({
+        network: options.network,
+        scope: options.project ? 'project' : 'global',
+      })
+      if (!address) process.exitCode = 1
     })
 }

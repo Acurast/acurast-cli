@@ -77,3 +77,28 @@ export const validateCliConfig = (config: unknown): CliValidateResult => {
 
   return result
 }
+
+/**
+ * Turn a validation error (a plain string or a zod error) into readable lines,
+ * one per issue: `- execution.type: Invalid literal value, expected "onetime"`.
+ * Printing the raw zod object showed internals, and in `-o json` mode it
+ * printed nothing at all. Union errors are expanded into their branches,
+ * otherwise they only say "Invalid input".
+ */
+type Issue = { path?: unknown[]; message: string; unionErrors?: { issues: Issue[] }[] }
+const flattenIssues = (issues: Issue[]): Issue[] =>
+  issues.flatMap((issue) =>
+    issue.unionErrors?.length
+      ? flattenIssues(issue.unionErrors.flatMap((e) => e.issues))
+      : [issue]
+  )
+
+export const formatConfigError = (error: unknown): string => {
+  const issues = (error as { issues?: Issue[] })?.issues
+  if (!Array.isArray(issues)) return String(error)
+  const lines = flattenIssues(issues).map(
+    (issue) =>
+      `- ${issue.path?.length ? issue.path.join('.') : 'config'}: ${issue.message}`
+  )
+  return [...new Set(lines)].join('\n')
+}

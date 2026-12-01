@@ -11,9 +11,9 @@ const MATCHER_CANARY = 'https://matcher.canary.acurast.com'
 const MATCHER_MAINNET = 'https://matcher.mainnet.acurast.com'
 const MATCHER_DEVNET = '' // No public matcher on devnet by default
 
-const INDEXER_CANARY = 'https://dev.indexer.canary.acurast.com/api/v1/rpc'
+const INDEXER_CANARY = 'https://indexer.canary.acurast.com/api/v1/rpc'
 const INDEXER_CANARY_API_KEY = 'OXuwySHqNSlwwa_qqB-cBw'
-const INDEXER_MAINNET = 'https://dev.indexer.mainnet.acurast.com/api/v1/rpc'
+const INDEXER_MAINNET = 'https://indexer.mainnet.acurast.com/api/v1/rpc'
 const INDEXER_MAINNET_API_KEY = 'HbLxqSJoPTnzwa_rkF-tYv'
 const INDEXER_DEVNET = '' // No public indexer on devnet by default
 const INDEXER_DEVNET_API_KEY = ''
