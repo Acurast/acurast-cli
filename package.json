@@ -1,6 +1,6 @@
 {
   "name": "@acurast/cli",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "A cli to interact with the Acurast Cloud.",
   "main": "dist/index.js",
   "bin": {
