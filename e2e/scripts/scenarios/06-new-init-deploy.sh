@@ -48,7 +48,7 @@ node -e "
 "
 assert_file_contains "acurast.json" '"network": "canary"'
 
-npm run build --silent
+npm run build
 assert_file "dist/bundle.js"
 
 CODE=0
