@@ -32,6 +32,7 @@ assert_stdout_contains() {
   local haystack="$1"
   local needle="$2"
   if [[ "$haystack" != *"$needle"* ]]; then
+    echo "$haystack" >&2
     echo "ASSERT FAIL: stdout missing expected text: $needle" >&2
     exit 1
   fi

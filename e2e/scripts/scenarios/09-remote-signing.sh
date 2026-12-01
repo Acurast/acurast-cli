@@ -3,7 +3,7 @@
 # the Hub page + wallet. The CLI never sees a mnemonic here.
 # Registers three small canary deployments and deregisters both right away (costs only
 # transaction fees in cACU; unused locked funds are returned).
-set -euo pipefail
+set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../lib/assert.sh
@@ -19,7 +19,11 @@ rm -rf "$SCENARIO_DIR"
 mkdir -p "$SCENARIO_DIR"
 cd "$SCENARIO_DIR"
 
-wallet() { node "$FAKE_WALLET" acurast "$@"; }
+# Keep the last wallet command's output: it is captured in $(...), so without this a
+# failing command (set -e) ends the scenario with no reason attached.
+LAST_LOG="$SCENARIO_DIR/last-command.log"
+wallet() { node "$FAKE_WALLET" acurast "$@" 2>&1 | tee "$LAST_LOG"; }
+trap '[[ $BASHPID == $$ && -s "$LAST_LOG" ]] && { echo "--- output of the last wallet command ---"; cat "$LAST_LOG"; } >&2' ERR
 
 echo 'console.log("acurast e2e")' > index.js
 acurast init --non-interactive --name e2e-remote --network canary --signing browser --file index.js --duration 1m </dev/null >/dev/null
