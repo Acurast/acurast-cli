@@ -94,10 +94,12 @@ export const addCommandStatus = (program: Command) => {
 
           const { startTime, endTime } = reg.schedule
           const now = Date.now()
-          const state =
-            typeof jobStatus === 'object' && jobStatus?.assigned !== undefined
-              ? 'assigned'
-              : String(jobStatus ?? 'unknown').toLowerCase()
+          // The enum arrives as a string ("Open") or an object ({ open: null }, { assigned: 1 }).
+          const state = (
+            jobStatus && typeof jobStatus === 'object'
+              ? Object.keys(jobStatus)[0]
+              : String(jobStatus ?? 'unknown')
+          ).toLowerCase()
           const result = {
             id: `Acurast:${owner}:${number}`,
             network,

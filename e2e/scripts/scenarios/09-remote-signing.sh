@@ -58,7 +58,7 @@ deploy_one() {
 ID="$(deploy_one)"
 acurast status "$ID" --network canary -o json | node -e '
   const s = JSON.parse(require("fs").readFileSync(0, "utf8"))
-  if (!s.id.endsWith(":" + process.argv[1]) || s.replicas !== 1) { console.error("ASSERT FAIL: status", JSON.stringify(s)); process.exit(1) }
+  if (!s.id.endsWith(":" + process.argv[1]) || s.replicas !== 1 || !["open", "matched", "assigned"].includes(s.state)) { console.error("ASSERT FAIL: status", JSON.stringify(s)); process.exit(1) }
 ' "$ID"
 OUT="$(wallet cancel "$ID" --network canary 2>&1)"
 assert_stdout_contains "$OUT" "You are signing: cancel deployment $ID on canary"
