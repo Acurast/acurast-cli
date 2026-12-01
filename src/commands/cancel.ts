@@ -1,34 +1,11 @@
 import { Command, Option } from 'commander'
-import fs from 'fs'
 
 import { AcurastService } from '@acurast/sdk/chain'
-import type { AcurastDeployment } from '@acurast/sdk/types'
 
 import { getRpcForNetwork } from '../config.js'
-import { ACURAST_DEPLOYMENTS_PATH } from '../constants.js'
+import { readDeploymentFile } from '../util/readDeploymentFile.js'
 import * as ora from '../util/ora.js'
 import { getCommandSigner } from '../util/signer.js'
-
-const readDeploymentFile = (
-  deploymentId: number
-): AcurastDeployment | undefined => {
-  try {
-    const deploymentFilename = fs
-      .readdirSync(ACURAST_DEPLOYMENTS_PATH)
-      .find((f) => f.endsWith(`-${deploymentId}.json`))
-    if (deploymentFilename) {
-      return JSON.parse(
-        fs.readFileSync(
-          `${ACURAST_DEPLOYMENTS_PATH}/${deploymentFilename}`,
-          'utf8'
-        )
-      )
-    }
-  } catch {
-    // Directory may not exist yet
-  }
-  return undefined
-}
 
 export const addCommandCancel = (program: Command) => {
   program

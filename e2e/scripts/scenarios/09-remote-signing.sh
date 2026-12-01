@@ -54,10 +54,18 @@ deploy_one() {
   echo "$id"
 }
 
-# cancel, signed by the wallet
+# cancel, signed by the wallet; status before and after
 ID="$(deploy_one)"
+acurast status "$ID" --network canary -o json | node -e '
+  const s = JSON.parse(require("fs").readFileSync(0, "utf8"))
+  if (!s.id.endsWith(":" + process.argv[1]) || s.replicas !== 1) { console.error("ASSERT FAIL: status", JSON.stringify(s)); process.exit(1) }
+' "$ID"
 OUT="$(wallet cancel "$ID" --network canary 2>&1)"
 assert_stdout_contains "$OUT" "Deployment cancelled"
+if acurast status "$ID" --network canary >/dev/null 2>&1; then
+  echo "ASSERT FAIL: status must fail for a cancelled deployment" >&2
+  exit 1
+fi
 
 # deployments <id> --cleanup, signed by the wallet
 ID="$(deploy_one)"

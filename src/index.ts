@@ -20,6 +20,8 @@ import { addCommandCancel } from './commands/cancel.js'
 import { addCommandNew } from './commands/new.js'
 import { addCommandEstimateFee } from './commands/estimate-fee.js'
 import { addCommandDevtools } from './commands/devtools.js'
+import { addCommandBalance } from './commands/balance.js'
+import { addCommandStatus } from './commands/status.js'
 import { ACURAST_CLI_VERSION_CHECK_URL } from './constants.js'
 import { filelogger } from './util/fileLogger.js'
 import { fetchDeviceVersions } from '@acurast/sdk/chain'
@@ -62,8 +64,11 @@ Scripts and AI agents (no prompts, exit code 0 = success, 1 = failure, errors on
   acurast new my-app --template nodejs
   acurast init --non-interactive --network canary --signing browser --duration 1m
   acurast login                          browser wallet approves every transaction, no key on disk
+  acurast balance --network canary -o json
   acurast estimate-fee -o json           market price and how many phones match
   acurast deploy --non-interactive --output json --exit-early
+  acurast status <deployment-id> --network canary -o json   matched, acknowledged, executions, budget left
+  acurast deployments ls --network canary -o json
   acurast cancel <deployment-id> --network canary    returns unused locked funds
 
 Docs for LLMs: https://docs.acurast.com/llms.txt (index), https://docs.acurast.com/llms-full.txt (everything)`
@@ -81,6 +86,8 @@ addCommandOpen(program)
 addCommandNew(program)
 addCommandEstimateFee(program)
 addCommandDevtools(program)
+addCommandBalance(program)
+addCommandStatus(program)
 
 if (!process.argv.slice(2).length) {
   console.log(acurastColor(BANNER))

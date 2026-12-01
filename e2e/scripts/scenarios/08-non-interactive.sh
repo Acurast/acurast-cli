@@ -93,6 +93,21 @@ node -e '
 expect_failure "deploy that exceeds the balance" run_acurast deploy e2e-existing --non-interactive --dry-run
 assert_file_contains "$SCENARIO_DIR/err.txt" 'Top up the account, or lower the maximum cost per execution'
 
+# --- read-only commands for agents: JSON on stdout ---
+json_only() {
+  node -e '
+    const lines = require("fs").readFileSync(0, "utf8").split("\n").filter(Boolean)
+    if (!lines.length) { console.error("ASSERT FAIL: no output"); process.exit(1) }
+    for (const l of lines) JSON.parse(l)
+  '
+}
+run_acurast balance --network canary -o json 2>/dev/null | json_only
+run_acurast deployments ls --network canary -o json 2>/dev/null | json_only
+expect_failure "status of a deployment that does not exist" run_acurast status 999999999 --network canary
+assert_file_contains "$SCENARIO_DIR/err.txt" 'not found on canary'
+expect_failure "status with a malformed id" run_acurast status foo:bar
+assert_file_contains "$SCENARIO_DIR/err.txt" 'Invalid deployment id'
+
 # --- other handled errors exit 1 too ---
 expect_failure "cancel with a bad id" run_acurast cancel abc
 expect_failure "deployments without a deployment file" run_acurast deployments 123

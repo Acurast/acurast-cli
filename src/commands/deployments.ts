@@ -1,5 +1,4 @@
 import { Command, Option } from 'commander'
-import fs from 'fs'
 import { ApiPromise, WsProvider } from '@polkadot/api'
 
 import {
@@ -9,7 +8,7 @@ import {
   getAcknowledgedProcessors,
   getDefaultQueue,
 } from '@acurast/sdk/chain'
-import type { Job, EnvVar, AcurastDeployment } from '@acurast/sdk/types'
+import type { Job, EnvVar } from '@acurast/sdk/types'
 import { stringToHex } from '@polkadot/util'
 
 import {
@@ -24,6 +23,7 @@ import * as ora from '../util/ora.js'
 import { ACURAST_DEPLOYMENTS_PATH } from '../constants.js'
 import { LocalStorage } from '../util/LocalStorage.js'
 import { getAccountAddress, getCommandSigner } from '../util/signer.js'
+import { readDeploymentFile } from '../util/readDeploymentFile.js'
 
 export const addCommandDeployments = (program: Command) => {
   program
@@ -50,6 +50,14 @@ export const addCommandDeployments = (program: Command) => {
         .choices(['mainnet', 'canary', 'devnet'])
         .default('mainnet')
     )
+    .addOption(
+      new Option(
+        '-o, --output <format>',
+        'Output format for listing and viewing'
+      )
+        .choices(['text', 'json'])
+        .default('text')
+    )
     .action(
       async (
         arg: string,
@@ -57,29 +65,9 @@ export const addCommandDeployments = (program: Command) => {
           updateEnvVars?: boolean
           cleanup?: boolean
           network: CliNetwork
+          output: 'text' | 'json'
         }
       ) => {
-        const readDeploymentFile = (
-          deploymentId: number
-        ): AcurastDeployment | undefined => {
-          try {
-            const deploymentFilename = fs
-              .readdirSync(ACURAST_DEPLOYMENTS_PATH)
-              .find((f) => f.endsWith(`-${deploymentId}.json`))
-            if (deploymentFilename) {
-              return JSON.parse(
-                fs.readFileSync(
-                  `${ACURAST_DEPLOYMENTS_PATH}/${deploymentFilename}`,
-                  'utf8'
-                )
-              )
-            }
-          } catch {
-            // Directory may not exist yet
-          }
-          return undefined
-        }
-
         if (arg === 'ls' || arg === 'list') {
           const address = await getAccountAddress()
           const spinner = ora.default('Loading deployments...')
@@ -131,7 +119,16 @@ export const addCommandDeployments = (program: Command) => {
 
           const items = data.result?.items || []
 
-          if (items.length === 0) {
+          if (options.output === 'json') {
+            console.log(
+              JSON.stringify(
+                items.map((item) => ({
+                  id: Number(item.data[1]),
+                  registered: item.block_time,
+                }))
+              )
+            )
+          } else if (items.length === 0) {
             console.log('No deployments found')
           } else {
             console.log('You have the following deployments:')
@@ -268,14 +265,16 @@ export const addCommandDeployments = (program: Command) => {
 
           console.log('Transaction ID:', hash)
         } else {
-          if (job.id) {
-            console.log('Click here to open the deployment in your browser:')
-            console.log(
-              `https://hub.acurast.com/job-detail/acurast-${job.id[0].acurast}-${deploymentId}`
-            )
+          const hub = job.id
+            ? `https://hub.acurast.com/job-detail/acurast-${job.id[0].acurast}-${deploymentId}`
+            : undefined
+          if (options.output === 'text') {
+            if (hub) {
+              console.log('Click here to open the deployment in your browser:')
+              console.log(hub)
+            }
+            console.log('Deployment:', job)
           }
-
-          console.log('Deployment:', job)
 
           const acurast = new AcurastService(rpcEndpoint)
           await acurast.connect()
@@ -289,9 +288,13 @@ export const addCommandDeployments = (program: Command) => {
             job.id
           )
 
-          console.log('Assignments:', JSON.stringify(assignments, null, 2))
+          if (options.output === 'json') {
+            console.log(JSON.stringify({ hub, deployment: job, assignments }))
+          } else {
+            console.log('Assignments:', JSON.stringify(assignments, null, 2))
+          }
 
-          acurast.disconnect()
+          await acurast.disconnect()
 
           return
         }

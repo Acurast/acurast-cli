@@ -54,15 +54,16 @@ command below has flags. Exit code 0 means success, 1 means failure, with the re
    bundle is public on IPFS.
 3. **Results:** console output is not visible to you. Pass a URL in an env var (a webhook,
    your own API, or an ntfy.sh topic) and have the code POST its result there.
-4. **Check:** `acurast estimate-fee -o json`. `init` writes a generous default price, so set
+4. **Check:** `acurast balance --network canary` and `acurast estimate-fee -o json`. `init` writes a generous default price, so set
    `maxCostPerExecution` close to the suggested price it reports (keep enough phones
    matching). Then `acurast deploy --non-interactive --dry-run`, which also fails if the
    deployment could lock more than the balance. On exit 1, fix what stderr names and run
    it again. Only continue when both pass.
 5. **Deploy:** `acurast deploy --non-interactive --output json --exit-early`. With browser
    signing, tell the user a wallet prompt is coming first. Keep the deployment id it prints.
-6. **Verify:** wait for the start time, then read the result URL. Nothing after a few
-   minutes: `acurast deployments <id>` shows whether a phone acknowledged it.
+6. **Verify:** `acurast status <id> --network <network> -o json` shows the state, how many
+   phones acknowledged it, executions reported and budget left. After the start time,
+   read the result URL; executions reported but no result means your code failed to POST.
 7. **Clean up:** `acurast cancel <id> --network <network>` (or `acurast deployments --cleanup`)
    returns unused locked funds. Do it for every deployment that is no longer needed.
 

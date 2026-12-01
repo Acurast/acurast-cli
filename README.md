@@ -49,8 +49,10 @@ To use the Acurast CLI, type `acurast` followed by any of the available options 
 - `deploy vps [options]` - Deploy an SSH-able VPS on an Acurast processor (see [Deploy a VPS](#deploy-a-vps)).
 - `cancel <deployment-id> [options]` - Cancel (deregister) a deployment on-chain and return any unused locked funds.
 - `estimate-fee [options] [project]` - Estimate the fee for the current project.
+- `balance [options]` - Show the free balance of the signing account (`--network`, `-o json`).
+- `status <deployment-id> [options]` - Where a deployment stands on chain: state, phones that acknowledged it, executions reported, locked budget left. Works without the local deployment file (`--network`, `-o json`).
 - `deployments [arg] [options]` - List, view, and manage deployments.
-  - `deployments ls` or `deployments list` - List all your deployments.
+  - `deployments ls` or `deployments list` - List all your deployments (`-o json` for scripts).
   - `deployments <id>` - View details of a specific deployment.
   - `deployments <id> --update-env-vars` - Update environment variables for a deployment.
   - `deployments --cleanup` - Clean up old, finished deployments.
@@ -73,13 +75,15 @@ acurast new my-app --template nodejs
 cd my-app
 acurast init --non-interactive --network canary --signing browser --duration 1m
 acurast login                       # the user signs in once with their browser wallet
+acurast balance --network canary    # free balance of the signing account
 acurast estimate-fee -o json        # market price and how many phones match
 acurast deploy --non-interactive --output json --exit-early
+acurast status <deployment-id> --network canary -o json   # matched, acknowledged, executions reported, budget left
 acurast cancel <deployment-id> --network canary   # return unused locked funds
 ```
 
 - **Exit codes:** `0` = success, `1` = failure. Errors go to stderr, so `--output json` keeps stdout parseable.
-- **Signing:** after `acurast login`, `deploy`, `cancel`, `deployments --cleanup`, `deployments <id> --update-env-vars` and `deployments update script|editor` open the browser wallet for every transaction, so the agent never holds a key and a person approves each payment. `estimate-fee` and `deployments ls` only need the address. Without a login, the CLI signs with `ACURAST_MNEMONIC` from `.env` (use a dedicated wallet with a small balance, never your main one).
+- **Signing:** after `acurast login`, `deploy`, `cancel`, `deployments --cleanup`, `deployments <id> --update-env-vars` and `deployments update script|editor` open the browser wallet for every transaction, so the agent never holds a key and a person approves each payment. `balance`, `estimate-fee`, `status` and `deployments ls` only need the address. Without a login, the CLI signs with `ACURAST_MNEMONIC` from `.env` (use a dedicated wallet with a small balance, never your main one).
 - **`init` flags:** `--name`, `--network`, `--signing browser|mnemonic`, `--duration` (run once) or `--interval` + `--executions`, `--file`. Missing values fall back to defaults with `--non-interactive` (name from `package.json` or the folder, run once for `1m`, `dist/bundle.js`, signing `mnemonic` unless `--signing browser`).
 - **Agent skill:** `npx skills add Acurast/acurast-cli` installs [`skills/acurast`](skills/acurast/SKILL.md) for Claude Code, Codex, Antigravity and other agents that read `SKILL.md`.
 - **Test on canary first:** free cACU from the [faucet](https://faucet.acurast.com).
@@ -282,9 +286,9 @@ The indexer powers `acurast deployments ls`. Devnet has no public default — se
 
 | Env var                           | Network | Default                                                  |
 | --------------------------------- | ------- | -------------------------------------------------------- |
-| `ACURAST_MAINNET_INDEXER`         | mainnet | `https://dev.indexer.mainnet.acurast.com/api/v1/rpc`     |
+| `ACURAST_MAINNET_INDEXER`         | mainnet | `https://indexer.mainnet.acurast.com/api/v1/rpc`         |
 | `ACURAST_MAINNET_INDEXER_API_KEY` | mainnet | _shipped default_                                        |
-| `ACURAST_CANARY_INDEXER`          | canary  | `https://dev.indexer.canary.acurast.com/api/v1/rpc`      |
+| `ACURAST_CANARY_INDEXER`          | canary  | `https://indexer.canary.acurast.com/api/v1/rpc`          |
 | `ACURAST_CANARY_INDEXER_API_KEY`  | canary  | _shipped default_                                        |
 | `ACURAST_DEVNET_INDEXER`          | devnet  | _unset — required for `deployments ls --network devnet`_ |
 | `ACURAST_DEVNET_INDEXER_API_KEY`  | devnet  | _unset_                                                  |
@@ -295,7 +299,7 @@ The indexer powers `acurast deployments ls`. Devnet has no public default — se
 ACURAST_MNEMONIC=abandon abandon about ...
 ACURAST_DEVNET_RPC=wss://acurast-devnet-ws.prod.gke.papers.tech
 ACURAST_DEVNET_MATCHER=https://matcher.devnet.acurast.com
-ACURAST_DEVNET_INDEXER=https://dev.indexer.devnet.acurast.com/api/v1/rpc
+ACURAST_DEVNET_INDEXER=https://<your-devnet-indexer>/api/v1/rpc
 ACURAST_DEVNET_INDEXER_API_KEY=<your-key>
 ```
 
