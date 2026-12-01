@@ -64,6 +64,8 @@ expect_failure "init --duration 10s" acurast init --non-interactive --signing br
 assert_file_contains "$SCENARIO_DIR/err.txt" '--duration: Deployments must run for at least 1 minute'
 expect_failure "init --interval without --executions" acurast init --non-interactive --signing browser --interval 5min
 assert_file_contains "$SCENARIO_DIR/err.txt" '--interval needs --executions'
+expect_failure "init --duration with --interval" acurast init --non-interactive --signing browser --duration 2m --interval 5min --executions 3
+assert_file_contains "$SCENARIO_DIR/err.txt" '--duration and --interval cannot be combined'
 
 # --- invalid config: exit 1, readable field names, nothing but JSON on stdout ---
 mkdir -p "$SCENARIO_DIR/bad-config" && cd "$SCENARIO_DIR/bad-config"
@@ -89,7 +91,7 @@ node -e '
   fs.writeFileSync("acurast.json", JSON.stringify(j))
 '
 expect_failure "deploy that exceeds the balance" run_acurast deploy e2e-existing --non-interactive --dry-run
-assert_file_contains "$SCENARIO_DIR/err.txt" 'Lower maxCostPerExecution in acurast.json'
+assert_file_contains "$SCENARIO_DIR/err.txt" 'Top up the account, or lower the maximum cost per execution'
 
 # --- other handled errors exit 1 too ---
 expect_failure "cancel with a bad id" run_acurast cancel abc

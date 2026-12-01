@@ -22,12 +22,16 @@ const rpc = process.env.FAKE_WALLET_RPC ?? 'wss://public-rpc.canary.acurast.com'
 const reject = process.env.FAKE_WALLET_REJECT === '1'
 const [cmd, ...args] = process.argv.slice(2)
 if (!mnemonic || !cmd) {
-  console.error('usage: FAKE_WALLET_MNEMONIC=... fake-wallet.mjs <command> [args...]')
+  console.error(
+    'usage: FAKE_WALLET_MNEMONIC=... fake-wallet.mjs <command> [args...]'
+  )
   process.exit(2)
 }
 
 await cryptoWaitReady()
-const pair = new Keyring({ type: 'sr25519', ss58Format: 42 }).addFromMnemonic(mnemonic)
+const pair = new Keyring({ type: 'sr25519', ss58Format: 42 }).addFromMnemonic(
+  mnemonic
+)
 let api // connected lazily: only extrinsic payloads need the chain registry
 
 // No-op `open`/`xdg-open` first on PATH, so no real browser tab opens on a dev machine.
@@ -42,8 +46,13 @@ delete env.FAKE_WALLET_MNEMONIC
 
 const signPayload = async (payload) => {
   if (payload.method) {
-    api ??= await ApiPromise.create({ provider: new WsProvider(rpc), noInitWarn: true })
-    const ext = api.registry.createType('ExtrinsicPayload', payload, { version: payload.version })
+    api ??= await ApiPromise.create({
+      provider: new WsProvider(rpc),
+      noInitWarn: true,
+    })
+    const ext = api.registry.createType('ExtrinsicPayload', payload, {
+      version: payload.version,
+    })
     return ext.sign(pair).signature
   }
   // Raw bytes: wrapped and untyped, as polkadot-js extensions return it from signRaw.
@@ -54,18 +63,24 @@ const handleSign = async (url) => {
   const query = new URL(url).search
   const res = await fetch(new URL(`/payload${query}`, url))
   const { payload } = await res.json()
-  const body = reject ? { error: 'Rejected by user' } : { signature: await signPayload(payload) }
+  const body = reject
+    ? { error: 'Rejected by user' }
+    : { signature: await signPayload(payload) }
   await fetch(new URL(`/result${query}`, url), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   })
-  console.error(`[fake-wallet] ${reject ? 'rejected' : 'signed'} request from ${pair.address}`)
+  console.error(
+    `[fake-wallet] ${reject ? 'rejected' : 'signed'} request from ${pair.address}`
+  )
 }
 
 const handleLogin = async (url) => {
   const p = new URL(url).searchParams
-  const signature = u8aToHex(pair.sign(u8aWrapBytes(stringToU8a(p.get('challenge')))))
+  const signature = u8aToHex(
+    pair.sign(u8aWrapBytes(stringToU8a(p.get('challenge'))))
+  )
   const callback = new URL(`http://localhost:${p.get('port')}/callback`)
   callback.search = new URLSearchParams({
     address: pair.address,
@@ -84,14 +99,22 @@ const watch = (stream, out) => {
   stream.on('data', (chunk) => {
     out.write(chunk)
     buffer += chunk.toString()
-    for (const [url] of buffer.matchAll(/https?:\/\/\S+\/(?:sign|cli-login)\?\S+/g)) {
+    // Only complete lines: a chunk can end in the middle of a URL.
+    const end = buffer.lastIndexOf('\n') + 1
+    const lines = buffer.slice(0, end)
+    buffer = buffer.slice(end)
+    for (const [url] of lines.matchAll(
+      /https?:\/\/\S+\/(?:sign|cli-login)\?\S+/g
+    )) {
       if (seen.has(url)) continue
       seen.add(url)
       const handler = url.includes('/cli-login?') ? handleLogin : handleSign
-      pending = pending.then(() => handler(url)).catch((e) => {
-        console.error(`[fake-wallet] ${e.message}`)
-        process.exitCode = 3
-      })
+      pending = pending
+        .then(() => handler(url))
+        .catch((e) => {
+          console.error(`[fake-wallet] ${e.message}`)
+          process.exitCode = 3
+        })
     }
   })
 }

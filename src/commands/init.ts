@@ -373,6 +373,9 @@ export const addCommandInit = (program: Command) => {
         throw new Error(`Project "${projectName}" already exists`)
       }
 
+      if (options.interval && options.duration) {
+        throw new Error('--duration and --interval cannot be combined')
+      }
       if (options.interval && !options.executions && nonInteractive) {
         throw new Error('--interval needs --executions')
       }

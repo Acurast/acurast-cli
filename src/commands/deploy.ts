@@ -48,13 +48,10 @@ import {
   getIpfsConfig,
   type CliNetwork,
 } from '../config.js'
-import { getSigningMode, getExpiredAuth } from '../util/authStore.js'
-import {
-  signingNoticeLine,
-  expiredSessionMessage,
-} from '../util/signingNotice.js'
+import { getSigningMode } from '../util/authStore.js'
+import { signingNoticeLine } from '../util/signingNotice.js'
 import { buildDeploySummary } from '../acurast/deploySummary.js'
-import { resolveSigner } from '../util/signer.js'
+import { assertSessionUsable, resolveSigner } from '../util/signer.js'
 import { storeDeployment } from '../acurast/storeDeployment.js'
 import { acurastColor } from '../util.js'
 import { humanTime } from '../util/humanTime.js'
@@ -444,18 +441,7 @@ export async function executeDeployFlow(
   const signingMode = getSigningMode()
   filelogger.info(`Signing mode: ${signingMode}`)
 
-  // An aged-out login silently resolves back to `local`, so without a mnemonic
-  // the env-var check below would blame a missing ACURAST_MNEMONIC. Say what
-  // actually happened instead.
-  if (signingMode === 'local' && !process.env.ACURAST_MNEMONIC) {
-    const expired = getExpiredAuth()
-    if (expired) {
-      filelogger.warn(
-        `Login expired (${expired.scope}), last logged in at ${expired.record.loggedInAt}`
-      )
-      throw new Error(expiredSessionMessage(expired))
-    }
-  }
+  assertSessionUsable(signingMode)
 
   try {
     validateDeployEnvVars({ requireMnemonic: signingMode === 'local' })
@@ -703,11 +689,8 @@ export async function executeDeployFlow(
   // would only answer with `Token: FundsUnavailable`.
   const maxTotalCost = getFeeAnalysis(config).maxTotalCostCACU
   if (maxTotalCost.gt(balance)) {
-    const suggested = pricingAdvice?.suggestedPrice
-      ? ` (market suggestion: ${pricingAdvice.suggestedPrice.shiftedBy(-ACURAST_DECIMALS).toFixed()} ${symbol})`
-      : ''
     throw new Error(
-      `This deployment can lock up to ${maxTotalCost.toFixed()} ${symbol}, but ${wallet.address} holds ${balance} ${symbol}. Lower maxCostPerExecution in acurast.json${suggested} or top up the account.`
+      `This deployment can lock up to ${maxTotalCost.toFixed()} ${symbol}, but ${wallet.address} holds ${balance} ${symbol}. Top up the account, or lower the maximum cost per execution, the number of executions or the duration.`
     )
   }
 

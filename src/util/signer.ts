@@ -9,6 +9,7 @@ import {
   type SigningMode,
 } from './authStore.js'
 import { expiredSessionMessage } from './signingNotice.js'
+import { filelogger } from './fileLogger.js'
 import { startSignServer } from './cliServer.js'
 import { RemoteSigner } from '../acurast/remoteSigner.js'
 import type { DeploySummary } from '../acurast/deploySummary.js'
@@ -81,10 +82,14 @@ export async function resolveSigner(
 }
 
 /** Fail with "your login expired" instead of "ACURAST_MNEMONIC is not defined" when that is the real cause. */
-const assertSessionUsable = (mode: SigningMode): void => {
+export const assertSessionUsable = (mode: SigningMode): void => {
   if (mode === 'local' && !process.env.ACURAST_MNEMONIC) {
     const expired = getExpiredAuth()
-    if (expired) throw new Error(expiredSessionMessage(expired))
+    if (!expired) return
+    filelogger.warn(
+      `Login expired (${expired.scope}), last logged in at ${expired.record.loggedInAt}`
+    )
+    throw new Error(expiredSessionMessage(expired))
   }
 }
 
