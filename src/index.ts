@@ -55,6 +55,20 @@ program
   // (e.g. --dry-run) without the parent consuming them.
   .enablePositionalOptions()
 
+program.addHelpText(
+  'after',
+  `
+Scripts and AI agents (no prompts, exit code 0 = success, 1 = failure, errors on stderr):
+  acurast new my-app --template nodejs
+  acurast init --non-interactive --network canary --signing browser --duration 1m
+  acurast login                          browser wallet approves every transaction, no key on disk
+  acurast estimate-fee -o json           market price and how many phones match
+  acurast deploy --non-interactive --output json --exit-early
+  acurast cancel <deployment-id> --network canary    returns unused locked funds
+
+Docs for LLMs: https://docs.acurast.com/llms.txt (index), https://docs.acurast.com/llms-full.txt (everything)`
+)
+
 addCommandDeployVps(addCommandDeploy(program))
 addCommandInit(program)
 addCommandDeployments(program)
@@ -95,7 +109,8 @@ const cliVersionCheck = fetch(ACURAST_CLI_VERSION_CHECK_URL)
       filelogger.debug(
         `New version available. Local: ${localVersion}, Remote: ${remoteVersion}`
       )
-      console.log(
+      // stderr, so the notice never corrupts `--output json` on stdout.
+      console.error(
         acurastColor(
           `\nA new version (v${remoteVersion}) is available! You are currently on version v${localVersion}\n` +
             'Update by running: npm install -g @acurast/cli\n'
@@ -115,5 +130,11 @@ const deviceVersionsRefresh = fetchDeviceVersions().catch((err) => {
 })
 
 Promise.allSettled([cliVersionCheck, deviceVersionsRefresh]).finally(() => {
-  program.parse(process.argv)
+  // Every failure ends up here: message on stderr, exit code 1, so scripts and
+  // AI agents can rely on the exit code instead of parsing the output.
+  program.parseAsync(process.argv).catch((error: unknown) => {
+    filelogger.error(`${error instanceof Error ? error.stack : error}`)
+    console.error(error instanceof Error ? error.message : String(error))
+    process.exitCode = 1
+  })
 })

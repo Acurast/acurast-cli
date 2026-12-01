@@ -326,13 +326,7 @@ export const addCommandDeployVps = (deployCmd: Command) => {
           }
         }
 
-        let plan
-        try {
-          plan = buildVpsConfig(vpsOptions)
-        } catch (e: any) {
-          log(e.message)
-          return
-        }
+        const plan = buildVpsConfig(vpsOptions)
         const { envVars, domain, sshCommand } = plan
 
         const configResult = validateCliConfig(plan.config)

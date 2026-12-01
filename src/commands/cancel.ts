@@ -1,12 +1,13 @@
 import { Command, Option } from 'commander'
 import fs from 'fs'
 
-import { AcurastService, walletFromMnemonic } from '@acurast/sdk/chain'
+import { AcurastService } from '@acurast/sdk/chain'
 import type { AcurastDeployment } from '@acurast/sdk/types'
 
-import { getEnv, getRpcForNetwork } from '../config.js'
+import { getRpcForNetwork } from '../config.js'
 import { ACURAST_DEPLOYMENTS_PATH } from '../constants.js'
 import * as ora from '../util/ora.js'
+import { getCommandSigner } from '../util/signer.js'
 
 const readDeploymentFile = (
   deploymentId: number
@@ -49,16 +50,13 @@ export const addCommandCancel = (program: Command) => {
         const deploymentId = Number(deploymentIdArg)
 
         if (!deploymentId || isNaN(deploymentId)) {
-          console.log('Please provide a valid numeric deployment ID')
-          return
+          throw new Error('Please provide a valid numeric deployment ID')
         }
 
         const network =
           readDeploymentFile(deploymentId)?.config.network || options.network
 
-        const wallet = await walletFromMnemonic(getEnv('ACURAST_MNEMONIC'), {
-          name: 'AcurastCli',
-        })
+        const { wallet, cleanup } = await getCommandSigner()
 
         const spinner = ora.default(
           `Cancelling deployment ${deploymentId} on ${network}...`
@@ -73,6 +71,7 @@ export const addCommandCancel = (program: Command) => {
         } catch (error: any) {
           spinner.fail(`Failed to cancel deployment: ${error?.message ?? error}`)
         } finally {
+          cleanup()
           await acurast.disconnect()
         }
       }

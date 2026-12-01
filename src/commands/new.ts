@@ -74,7 +74,11 @@ export const addCommandNew = (program: Command) => {
   program
     .command('new <project-name>')
     .description('Create a new Acurast project from a template')
-    .action(async (projectName: string) => {
+    .option(
+      '-t, --template <template>',
+      'Template to use (e.g. nodejs, cargo, blank). Skips the template prompt.'
+    )
+    .action(async (projectName: string, options: { template?: string }) => {
       const spinner = ora.default('Cloning templates repository...')
       spinner.start()
 
@@ -112,13 +116,22 @@ export const addCommandNew = (program: Command) => {
           fs.statSync(path.join(templatesPath, file)).isDirectory()
         )
 
-      const selectedTemplate = await select({
-        message: 'Choose a template:',
-        choices: templates.map((template) => ({
-          value: template,
-          name: template,
-        })),
-      })
+      if (options.template && !templates.includes(options.template)) {
+        fs.rmSync(localRepoPath, { recursive: true, force: true })
+        throw new Error(
+          `Unknown template "${options.template}". Available: ${templates.join(', ')}`
+        )
+      }
+
+      const selectedTemplate =
+        options.template ??
+        (await select({
+          message: 'Choose a template:',
+          choices: templates.map((template) => ({
+            value: template,
+            name: template,
+          })),
+        }))
 
       spinner.start('Copying template files...')
       const templatePath = path.join(templatesPath, selectedTemplate)

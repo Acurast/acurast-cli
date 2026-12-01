@@ -10,7 +10,6 @@ import {
   NOOP_LOGGER,
 } from '@acurast/sdk/deploy'
 import {
-  walletFromMnemonic,
   getBalance,
   convertConfigToJob,
   DEFAULT_START_DELAY,
@@ -22,7 +21,10 @@ import {
 import { parseByteSize, hasBenchmarkFilters } from '@acurast/sdk/chain'
 import { checkMatch } from '@acurast/sdk/matcher'
 import { DeploymentStatus, AssignmentStrategyVariant } from '@acurast/sdk/types'
-import { validateCliConfig } from '../util/validateCliConfig.js'
+import {
+  formatConfigError,
+  validateCliConfig,
+} from '../util/validateCliConfig.js'
 import type {
   JobRegistration,
   AcurastProjectConfig,
@@ -44,23 +46,15 @@ import {
   getSymbolForNetwork,
   getMatcherUrlForNetwork,
   getIpfsConfig,
-  getHubUrl,
   type CliNetwork,
 } from '../config.js'
-import type { AcurastSigner } from '@acurast/sdk/chain'
-import {
-  getSigningMode,
-  getLoggedInAddress,
-  getExpiredAuth,
-  touchAuth,
-} from '../util/authStore.js'
+import { getSigningMode, getExpiredAuth } from '../util/authStore.js'
 import {
   signingNoticeLine,
   expiredSessionMessage,
 } from '../util/signingNotice.js'
-import { startSignServer } from '../util/cliServer.js'
-import { RemoteSigner } from '../acurast/remoteSigner.js'
 import { buildDeploySummary } from '../acurast/deploySummary.js'
+import { resolveSigner } from '../util/signer.js'
 import { storeDeployment } from '../acurast/storeDeployment.js'
 import { acurastColor } from '../util.js'
 import { humanTime } from '../util/humanTime.js'
@@ -76,12 +70,6 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const ACURAST_DECIMALS = 12
 
-/**
- * Build the signer for a deploy. In `local` mode this is the mnemonic-derived
- * `KeyringPair` (default/fallback). In `remote` mode the browser wallet signs:
- * we start a local bridge server and return an injected {@link RemoteSigner}
- * bound to the address persisted by `acurast login`.
- */
 /**
  * Render an on-chain job id as the composite "Acurast:<owner>:<number>" form.
  *
@@ -104,67 +92,6 @@ export function compositeDeploymentId(raw: unknown): string | undefined {
   if (!/^\d+$/.test(seq)) return undefined
 
   return `Acurast:${acurast[1]}:${seq}`
-}
-
-export async function resolveSigner(
-  mode: 'local' | 'remote',
-  config: AcurastProjectConfig,
-  ipfsRef: { value: string | null }
-): Promise<{ wallet: AcurastSigner; cleanup: () => void }> {
-  if (mode === 'remote') {
-    const address = getLoggedInAddress()
-    if (!address) {
-      throw new Error(
-        'Remote signing requires a logged-in address. Run `acurast login` first, or set ACURAST_MNEMONIC.'
-      )
-    }
-    const signServer = await startSignServer(getHubUrl())
-    let closed = false
-    const cleanup = (): void => {
-      if (closed) return
-      closed = true
-      try {
-        signServer.close()
-      } catch {
-        // ignore
-      }
-    }
-    // `process.exit()` bypasses try/finally, so guarantee the server is closed
-    // on normal exit and on Ctrl-C / termination.
-    process.once('exit', cleanup)
-    process.once('SIGINT', () => {
-      cleanup()
-      process.exit(130)
-    })
-    process.once('SIGTERM', () => {
-      cleanup()
-      process.exit(143)
-    })
-
-    const signer = new RemoteSigner({
-      bridgeUrl: signServer.bridgeUrl,
-      requestSignature: signServer.requestSignature,
-      getSummary: (_payload, callIndex) =>
-        buildDeploySummary(config, {
-          kind: callIndex === 0 ? 'deploy' : 'setEnvironments',
-          ipfsRef: ipfsRef.value,
-        }),
-      onOpen: (_id, url) => {
-        console.log(
-          '\nOpening your browser to sign the transaction with your wallet...'
-        )
-        console.log(`If it does not open automatically, visit:\n  ${url}\n`)
-      },
-    })
-    touchAuth()
-    return { wallet: { address, signer }, cleanup }
-  }
-  return {
-    wallet: await walletFromMnemonic(getEnv('ACURAST_MNEMONIC'), {
-      name: 'AcurastCli',
-    }),
-    cleanup: () => {},
-  }
 }
 
 export async function promptPricingAdjustment(
@@ -418,12 +345,7 @@ export const addCommandDeploy = (program: Command): Command => {
         }
 
         let config
-        try {
-          config = loadAcurastConfig({ project })
-        } catch (e: any) {
-          log(e.message)
-          return
-        }
+        config = loadAcurastConfig({ project })
         // console.log(config);
 
         if (!config) {
@@ -433,16 +355,12 @@ export const addCommandDeploy = (program: Command): Command => {
         const configResult = validateCliConfig(config)
 
         if (!configResult.success) {
-          log('')
-          log('⚠️ Project config is invalid:')
-          log('')
-          log(configResult.error)
-
           filelogger.error(
             `Config is invalid ${JSON.stringify(configResult.error)}`
           )
-
-          return
+          throw new Error(
+            `Project config is invalid:\n${formatConfigError(configResult.error)}`
+          )
         }
 
         config = configResult.data
@@ -470,17 +388,14 @@ export const addCommandDeploy = (program: Command): Command => {
             config.benchmarkFilters = bf
           }
         } catch (e: any) {
-          log(`Invalid benchmark deploy option: ${e.message}`)
-          return
+          throw new Error(`Invalid benchmark deploy option: ${e.message}`)
         }
 
         const benchValidation = validateCliConfig(config)
         if (!benchValidation.success) {
-          log('')
-          log('⚠️ Project config is invalid after benchmark options:')
-          log('')
-          log(benchValidation.error)
-          return
+          throw new Error(
+            `Project config is invalid after benchmark options:\n${formatConfigError(benchValidation.error)}`
+          )
         }
         config = benchValidation.data
 
@@ -538,8 +453,7 @@ export async function executeDeployFlow(
       filelogger.warn(
         `Login expired (${expired.scope}), last logged in at ${expired.record.loggedInAt}`
       )
-      log(expiredSessionMessage(expired))
-      return
+      throw new Error(expiredSessionMessage(expired))
     }
   }
 
@@ -547,8 +461,7 @@ export async function executeDeployFlow(
     validateDeployEnvVars({ requireMnemonic: signingMode === 'local' })
   } catch (e: any) {
     filelogger.error(`Deploy env vars are invalid ${JSON.stringify(e.message)}`)
-    log(e.message)
-    return
+    throw e
   }
 
   let envVars: EnvVar[] = []
@@ -559,8 +472,7 @@ export async function executeDeployFlow(
     filelogger.error(
       `Project env vars are invalid ${JSON.stringify(e.message)}`
     )
-    log(e.message)
-    return
+    throw e
   }
 
   log('')
@@ -586,7 +498,12 @@ export async function executeDeployFlow(
   // Primed from the `Uploaded` status callback so the remote-signing
   // summary shown on the hub can include the IPFS reference.
   const ipfsRef = { value: null as string | null }
-  const { wallet } = await resolveSigner(signingMode, config, ipfsRef)
+  const { wallet } = await resolveSigner(signingMode, (callIndex) =>
+    buildDeploySummary(config, {
+      kind: callIndex === 0 ? 'deploy' : 'setEnvironments',
+      ipfsRef: ipfsRef.value,
+    })
+  )
 
   log(signingNoticeLine(signingMode, wallet.address))
   log('')
@@ -624,7 +541,7 @@ export async function executeDeployFlow(
       log(`  ${toAcurastColor(wallet.address)}`)
     }
     log('')
-    return
+    throw new Error(`Cannot deploy: the balance of ${wallet.address} is 0.`)
   } else if (balance < 1) {
     if (config.network === 'canary') {
       log(
@@ -658,9 +575,8 @@ export async function executeDeployFlow(
   }
 
   if (startTime < now) {
-    log(`Start time cannot be in the past`)
     filelogger.error(`Start time cannot be in the past: ${startTime}`)
-    return
+    throw new Error('Start time cannot be in the past')
   }
 
   filelogger.debug(`Start time: ${startTime}`)
@@ -725,8 +641,7 @@ export async function executeDeployFlow(
       options
     )
     if (adjustedPrice === 'abort') {
-      log('Deployment aborted.')
-      return
+      throw new Error('Deployment aborted.')
     }
     if (adjustedPrice !== undefined) {
       config.maxCostPerExecution = Number(adjustedPrice)
@@ -769,10 +684,9 @@ export async function executeDeployFlow(
         !matchRes.ok ||
         matchRes.data.matched_processors < config.numberOfReplicas
       ) {
-        log(
+        throw new Error(
           'Deploy aborted: benchmark filters do not yield enough processors at the current price (non-interactive mode).'
         )
-        return
       }
     } else if (isInteractive && !options.dryRun) {
       const go = await confirm({
@@ -780,8 +694,7 @@ export async function executeDeployFlow(
         default: true,
       })
       if (!go) {
-        log('Deployment cancelled.')
-        return
+        throw new Error('Deployment cancelled.')
       }
     }
   }

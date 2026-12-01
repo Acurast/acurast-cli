@@ -44,7 +44,7 @@ To use the Acurast CLI, type `acurast` followed by any of the available options 
 
 ### Commands
 
-- `new <project-name>` - Create a new Acurast project from a template.
+- `new <project-name> [--template <name>]` - Create a new Acurast project from a template (`nodejs`, `cargo`, `blank`).
 - `deploy [options] [project]` - Deploy the current project to the Acurast platform.
 - `deploy vps [options]` - Deploy an SSH-able VPS on an Acurast processor (see [Deploy a VPS](#deploy-a-vps)).
 - `cancel <deployment-id> [options]` - Cancel (deregister) a deployment on-chain and return any unused locked funds.
@@ -58,10 +58,32 @@ To use the Acurast CLI, type `acurast` followed by any of the available options 
   - `deployments update script <deployment-id> <script-ipfs> [options]` - Update the script of a mutable deployment.
   - `deployments update editor <deployment-id> <new-editor-address> [options]` - Transfer editor permissions for a mutable deployment.
 - `live [options] [project]` - Setup a "live-code-processor" and run your project on the processor in real time.
-- `init` - Create an acurast.json file and .env file.
+- `init [options]` - Create an acurast.json file and .env file. Every prompt has a flag; `--non-interactive` never prompts.
+- `login` / `logout` / `whoami` - Sign with your browser wallet instead of a mnemonic in `.env`.
 - `devtools <deployment-id>` - Request a DevTools view key and print the URL for a deployment.
 - `open` - Open the Acurast resources in your browser.
 - `help [command]` - Display help for command.
+
+## Scripts and AI agents
+
+Coding agents (Claude Code, Codex, Antigravity, ...) and CI pipelines can drive the CLI without a terminal:
+
+```bash
+acurast new my-app --template nodejs
+cd my-app
+acurast init --non-interactive --network canary --signing browser --duration 1m
+acurast login                       # the user signs in once with their browser wallet
+acurast estimate-fee -o json        # market price and how many phones match
+acurast deploy --non-interactive --output json --exit-early
+acurast cancel <deployment-id> --network canary   # return unused locked funds
+```
+
+- **Exit codes:** `0` = success, `1` = failure. Errors go to stderr, so `--output json` keeps stdout parseable.
+- **Signing:** after `acurast login`, `deploy`, `cancel`, `deployments --cleanup` and `deployments <id> --update-env-vars` open the browser wallet for every transaction, so the agent never holds a key and a person approves each payment. `estimate-fee` and `deployments ls` only need the address. Without a login, the CLI signs with `ACURAST_MNEMONIC` from `.env` (use a dedicated wallet with a small balance, never your main one). `deployments update script|editor` still need the mnemonic.
+- **`init` flags:** `--name`, `--network`, `--signing browser|mnemonic`, `--duration` (run once) or `--interval` + `--executions`, `--file`. Missing values fall back to defaults with `--non-interactive` (name from `package.json` or the folder, run once for `1m`, `dist/bundle.js`, signing `mnemonic` unless `--signing browser`).
+- **Agent skill:** `npx skills add Acurast/acurast-cli` installs [`skills/acurast`](skills/acurast/SKILL.md) for Claude Code, Codex, Antigravity and other agents that read `SKILL.md`.
+- **Test on canary first:** free cACU from the [faucet](https://faucet.acurast.com).
+- **Docs for LLMs:** [llms.txt](https://docs.acurast.com/llms.txt) (one line per page) and [llms-full.txt](https://docs.acurast.com/llms-full.txt) (all docs in one file).
 
 ## Configuration
 

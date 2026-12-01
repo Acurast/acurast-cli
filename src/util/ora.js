@@ -374,6 +374,8 @@ class Ora {
   }
 
   fail(text) {
+    // A failed step means the command failed: exit non-zero so scripts and AI agents notice.
+    process.exitCode = 1
     return this.stopAndPersist({ symbol: logSymbols.error, text })
   }
 

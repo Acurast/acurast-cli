@@ -1,4 +1,7 @@
-import { validateCliConfig } from '../src/util/validateCliConfig.js'
+import {
+  formatConfigError,
+  validateCliConfig,
+} from '../src/util/validateCliConfig.js'
 
 const baseConfig = {
   projectName: 'test-project',
@@ -191,5 +194,23 @@ describe('validateCliConfig resetExitCode', () => {
     })
     expect(result.success).toBe(true)
     if (result.success) expect(result.data.resetExitCode).toBe(82)
+  })
+})
+
+describe('formatConfigError', () => {
+  it('names the field and the expected values, one line per issue', () => {
+    const result = validateCliConfig({
+      ...baseConfig,
+      execution: { type: 'bogus' },
+    })
+    expect(result.success).toBe(false)
+    const text = formatConfigError(result.success ? undefined : result.error)
+    expect(text).toContain('- execution.type: Invalid literal value, expected "onetime"')
+    expect(text).toContain('- execution.type: Invalid literal value, expected "interval"')
+    expect(text).not.toContain('Invalid input')
+  })
+
+  it('passes plain string errors through', () => {
+    expect(formatConfigError('Unsupported network "x".')).toBe('Unsupported network "x".')
   })
 })
