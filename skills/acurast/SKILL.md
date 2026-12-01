@@ -57,10 +57,13 @@ interactive prompts: every command below has flags. Exit code 0 means success, 1
    bundle is public on IPFS.
 3. **Results:** console output is not visible to you. Pass a URL in an env var (a webhook,
    your own API, or an ntfy.sh topic) and have the code POST its result there.
+   A NodeJS job reads env vars from `_STD_.env["NAME"]`; `process.env` is empty there
+   (Shell and Cargo deployments use normal environment variables).
 4. **Check:** `acurast balance --network canary` and `acurast estimate-fee -o json`. `init`
    writes a generous default price, so set `maxCostPerExecution` close to the suggested price it reports (keep enough phones
    matching). Then `acurast deploy --non-interactive --dry-run`, which also fails if the
-   deployment could lock more than the spendable balance. On exit 1, fix what stderr names and run
+   deployment could lock more than the spendable balance. Transaction fees (register, env vars,
+   cancel) come on top of the lock, so keep a margin above it. On exit 1, fix what stderr names and run
    it again. Only continue when both pass.
 5. **Deploy:** on mainnet, stop here unless the user has said yes to the stated maximum
    cost in this conversation. No answer is not a yes: report the cost and the command

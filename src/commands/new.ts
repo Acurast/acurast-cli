@@ -28,7 +28,7 @@ const finishNewProject = (
     spinner.start('Updating package.json...')
     try {
       const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'))
-      packageJson.name = projectName
+      packageJson.name = path.basename(projectPath)
       fs.writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2))
       spinner.succeed('package.json updated successfully')
     } catch (error) {
@@ -87,7 +87,7 @@ export const addCommandNew = (program: Command) => {
       const spinner = ora.default('Cloning templates repository...')
       spinner.start()
 
-      const projectPath = path.join(process.cwd(), projectName)
+      const projectPath = path.resolve(projectName)
       if (fs.existsSync(projectPath)) {
         spinner.fail(`A directory named "${projectName}" already exists.`)
         console.error(
