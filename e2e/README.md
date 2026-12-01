@@ -1,6 +1,6 @@
 # Acurast CLI — Docker E2E Tests
 
-End-to-end tests run the real `acurast` CLI in an isolated Docker container against live canary infrastructure (RPC, matcher). Interactive commands (`init`, `new`) are driven through a pseudo-TTY, so the same Inquirer wizard a user sees is exercised step by step. Deploy steps always use `--dry-run` so no cACU is spent.
+End-to-end tests run the real `acurast` CLI in an isolated Docker container against live canary infrastructure (RPC, matcher). Interactive commands (`init`, `new`) are driven through a pseudo-TTY, so the same Inquirer wizard a user sees is exercised step by step. Deploy steps use `--dry-run`, except `09-remote-signing`, which registers three small canary deployments and deregisters them right away (only transaction fees in cACU are spent).
 
 ## Prerequisites
 
@@ -46,7 +46,7 @@ The interactive scenarios need `expect(1)` to drive the prompts.
 
 ## How interactive prompts are driven
 
-Inquirer prompts read keypresses in raw mode and pause stdin between prompts, so answers can't be piped ahead of time — they must be sent one prompt at a time. `expect(1)` handles that synchronisation via `scripts/lib/init.exp` and `scripts/lib/new.exp` (wrapped by `run_init_interactive` / `run_new_interactive`). No production CLI flags are added to bypass prompts.
+Inquirer prompts read keypresses in raw mode and pause stdin between prompts, so answers can't be piped ahead of time — they must be sent one prompt at a time. `expect(1)` handles that synchronisation via `scripts/lib/init.exp` and `scripts/lib/new.exp` (wrapped by `run_init_interactive` / `run_new_interactive`). The wizards are tested as users see them; `08-non-interactive` covers the flags that replace each prompt for scripts and AI agents.
 
 `acurast new` clones its templates over the network. To keep the picker deterministic and offline, `setup_template_repo` builds a throwaway local git repo with a single template and points `ACURAST_TEMPLATES_REPO` at it.
 
@@ -61,6 +61,9 @@ Inquirer prompts read keypresses in raw mode and pause stdin between prompts, so
 | `04-estimate-fee` | `estimate-fee` using repo root `acurast.json` |
 | `05-new-nodejs` | Interactive `acurast new` against a local template repo |
 | `06-new-init-deploy` | Interactive `new` → interactive `init` → build → deploy dry-run |
+| `07-deploy-vps-dry-run` | `deploy vps --dry-run` with flags, `VPS_*` env and the interactive wizard |
+| `08-non-interactive` | `new --template`, `init --non-interactive` and its flags, exit code 1 and stderr messages on failures, JSON-only stdout |
+| `09-remote-signing` | Browser-wallet signing with [`fake-wallet.mjs`](scripts/lib/fake-wallet.mjs) as the Hub + wallet: `login`, `whoami`, `estimate-fee`, `deploy`, `cancel`, `deployments --cleanup`, `deployments update script|editor`, a rejected signature |
 
 ## CLI flags used in e2e
 

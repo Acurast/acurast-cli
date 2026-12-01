@@ -4,18 +4,15 @@ import { ApiPromise, WsProvider } from '@polkadot/api'
 
 import {
   AcurastService,
-  walletFromMnemonic,
   getBalance,
   setEnvVars,
   getAcknowledgedProcessors,
-  editScript,
-  transferEditor,
+  getDefaultQueue,
 } from '@acurast/sdk/chain'
 import type { Job, EnvVar, AcurastDeployment } from '@acurast/sdk/types'
-import { MultiOrigin } from '@acurast/sdk/types'
+import { stringToHex } from '@polkadot/util'
 
 import {
-  getEnv,
   getIndexerConfigForNetwork,
   getProjectEnvVars,
   getRpcForNetwork,
@@ -377,9 +374,7 @@ export const addCommandDeployments = (program: Command) => {
           return
         }
 
-        const wallet = await walletFromMnemonic(getEnv('ACURAST_MNEMONIC'), {
-          name: 'AcurastCli',
-        })
+        const { wallet, cleanup } = await getCommandSigner()
 
         const rpcForUpdate = getRpcForNetwork(options.network)
         filelogger.info(`Connecting to ${options.network} RPC: ${rpcForUpdate}`)
@@ -394,17 +389,21 @@ export const addCommandDeployments = (program: Command) => {
           if (!acurast.api) {
             throw new Error('API not connected')
           }
-          const txHash = await editScript(
-            acurast.api,
-            wallet,
-            [MultiOrigin.Acurast, parsed.address, parsed.number],
-            scriptIpfs
-          )
+          // shortcut: SDK editScript strips `ipfs://` and the chain rejects that (InvalidScriptValue), so the CLI sends the extrinsic itself; switch back to editScript once acurast-typescript-sdk!68 is released.
+          const txHash = (
+            await getDefaultQueue(acurast.api, wallet).enqueue(
+              acurast.api.tx.acurastMarketplace.editScript(
+                [{ acurast: parsed.address }, parsed.number],
+                stringToHex(scriptIpfs)
+              )
+            )
+          ).toString()
           spinner.succeed(`Script updated successfully`)
           console.log('Transaction ID:', txHash)
         } catch (error) {
           spinner.fail(`Failed to update script: ${error}`)
         } finally {
+          cleanup()
           await acurast.disconnect()
         }
       }
@@ -453,9 +452,7 @@ export const addCommandDeployments = (program: Command) => {
           return
         }
 
-        const wallet = await walletFromMnemonic(getEnv('ACURAST_MNEMONIC'), {
-          name: 'AcurastCli',
-        })
+        const { wallet, cleanup } = await getCommandSigner()
 
         const rpcForUpdate = getRpcForNetwork(options.network)
         filelogger.info(`Connecting to ${options.network} RPC: ${rpcForUpdate}`)
@@ -470,17 +467,21 @@ export const addCommandDeployments = (program: Command) => {
           if (!acurast.api) {
             throw new Error('API not connected')
           }
-          const txHash = await transferEditor(
-            acurast.api,
-            wallet,
-            [MultiOrigin.Acurast, parsed.address, parsed.number],
-            newEditorAddress
-          )
+          // shortcut: SDK transferEditor passes `{ Some: address }`, which polkadot.js cannot encode, so the CLI sends the extrinsic itself; switch back to transferEditor once acurast-typescript-sdk!68 is released.
+          const txHash = (
+            await getDefaultQueue(acurast.api, wallet).enqueue(
+              acurast.api.tx.acurastMarketplace.transferEditor(
+                [{ acurast: parsed.address }, parsed.number],
+                newEditorAddress
+              )
+            )
+          ).toString()
           spinner.succeed(`Editor permissions transferred successfully`)
           console.log('Transaction ID:', txHash)
         } catch (error) {
           spinner.fail(`Failed to transfer editor permissions: ${error}`)
         } finally {
+          cleanup()
           await acurast.disconnect()
         }
       }

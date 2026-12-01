@@ -1,85 +1,83 @@
 ---
 name: acurast
-description: Build, deploy and manage workloads on Acurast, the decentralized compute network made of smartphones, with the Acurast CLI or SDK. Use for any Acurast task - writing acurast.json, deploying a NodeJS job or a Linux (Shell/Cargo) container, exposing a service over the Acurast tunnel, estimating fees, reading results, cancelling deployments to get unused funds back, and choosing between ACU and USDC (x402) payment.
+description: Deploys and manages workloads on Acurast, the decentralized compute network made of smartphones, with the Acurast CLI. Covers acurast.json, NodeJS jobs, Linux (Shell/Cargo) containers, public services over the Acurast tunnel, fee estimates, results, and cancelling deployments to get unused funds back. Use when the user mentions Acurast, ACU or cACU, acurast.json, the Acurast CLI or SDK, or running code on phones.
+compatibility: Needs Node.js 22.13+ and npm, plus network access to docs.acurast.com, the Acurast RPC nodes and IPFS. Browser-wallet signing needs a user who can open a browser.
 ---
 
 # Acurast
 
-Acurast runs your code on real phones. A deployment is a script (or a Linux image) plus an
+Acurast runs code on real phones. A deployment is a script (or a Linux image) plus an
 `acurast.json` that says when it runs, on how many phones and at what maximum price.
-You pay in ACU (mainnet) or cACU (Canary, the test network, free from the faucet).
+It is paid in ACU on mainnet, or in cACU on Canary, the free test network.
 
-## Docs first, always
+## Docs first
 
-The live docs are the source of truth and change often. Fetch them instead of relying on memory:
+The live docs are the source of truth and change often. Fetch before using a config field,
+CLI flag or runtime API, and never invent fields:
 
-- Index: https://docs.acurast.com/llms.txt (one line per page, read this first)
-- Everything in one file: https://docs.acurast.com/llms-full.txt (about 500 KB, search it, do not read it whole)
-
-Look up the page before you use a config field, CLI flag or runtime API. Never invent fields.
+- https://docs.acurast.com/llms.txt: one line per page, read this first
+- https://docs.acurast.com/llms-full.txt: all docs in one file (about 500 KB), search it, do not read it whole
 
 ## Wallet rules
 
-1. **Never read, print, copy or upload a mnemonic.** Not from `.env`, not from a wallet file,
-   not into chat, code, commits or logs. You only ever need the address.
-2. **Prefer browser signing.** `acurast login` opens the Acurast Hub, the user signs in with
-   their own wallet, and every transaction (deploy, cancel, cleanup, env updates) then asks
-   their wallet for approval. You never hold the key and every payment has a human approval.
-   Run `acurast login` yourself only if the user can see the browser; otherwise ask them to.
-   `acurast whoami` shows which address and signing mode are active.
-3. **If the user wants you to hold a key**, it must be a dedicated wallet for you with a small
-   balance they chose (the balance is your spending limit), stored as `ACURAST_MNEMONIC` in a
-   git-ignored `.env`. Never their main wallet.
-4. **Test on Canary first** (`"network": "canary"`, cACU from https://faucet.acurast.com,
-   the user has to solve its CAPTCHA). Mainnet ACU has no faucet.
-5. **Ask before spending.** Before any mainnet deploy, tell the user the maximum it can cost
-   (`maxCostPerExecution` x executions x replicas) and wait for a yes.
-6. No price talk: never present ACU as an investment or predict prices or returns.
+1. **Never read, print, copy or upload a mnemonic**: not from `.env`, a wallet file or anywhere
+   else, and never into chat, code, commits or logs. The CLI reads `.env` itself; you only
+   need the address (`acurast whoami`).
+2. **Prefer browser signing.** After `acurast login` the user approves every transaction
+   (deploy, cancel, cleanup, env updates) in their own wallet, and no key is on disk.
+   Run `acurast login` only if the user can see the browser; otherwise ask them to run it.
+3. **If you must hold a key**, it is a dedicated wallet with a small balance the user chose
+   (the balance is the spending limit), as `ACURAST_MNEMONIC` in a git-ignored `.env`.
+   Never the user's main wallet.
+4. **Canary first** (`--network canary`, cACU from https://faucet.acurast.com; the faucet
+   has a CAPTCHA, so the user claims it). Mainnet ACU has no faucet.
+5. **Ask before spending on mainnet**: state the maximum cost
+   (`maxCostPerExecution` x executions x `numberOfReplicas`) and wait for a yes.
+6. Never present ACU as an investment or predict prices or returns.
 
 ## Workflow
 
-Install: `npm install -g @acurast/cli`. Never answer interactive prompts; use the flags.
-Exit code 0 means success, 1 means failure (the message is on stderr).
+Install with `npm install -g @acurast/cli`. Never answer interactive prompts: every
+command below has flags. Exit code 0 means success, 1 means failure, with the reason on stderr.
 
-1. **Project:** `acurast new <name> --template nodejs` (or `cargo`, `blank`), then in that
-   folder `acurast init --non-interactive --network canary --signing browser --duration 1m`.
-   For repeated runs use `--interval 5min --executions 12` instead of `--duration`.
-   Adjust `acurast.json` afterwards; fields: https://docs.acurast.com/developers/build/deployment-config/
-   Examples to start from: https://docs.acurast.com/developers/examples/
-2. **`.env`** (git-ignored) holds secrets your code needs. List each name in
-   `includeEnvironmentVariables`; values are encrypted and only decrypted on the phone.
-3. **Estimate:** `acurast estimate-fee -o json` gives the market price and how many phones match.
-4. **Deploy:** `acurast deploy --non-interactive --output json --exit-early`. With a browser
-   login the user approves the transaction in their wallet; tell them before you run it.
-   Note the deployment id it prints.
-5. **Get results.** Console output is not visible to you. Have the code POST its result to a
-   URL you can read (a webhook, your own API, or an ntfy.sh topic) passed in as an env var.
-6. **Clean up:** `acurast cancel <deployment-id> --network canary` or
-   `acurast deployments --cleanup` returns unused locked funds. Do this for every
-   deployment you no longer need.
+1. **Create:** `acurast new <name> --template nodejs` (or `cargo`, `blank`), then in that folder
+   `acurast init --non-interactive --network canary --signing browser --duration 1m`.
+   Repeated runs: `--interval 5min --executions 12` instead of `--duration`.
+   Then adjust `acurast.json` (fields: https://docs.acurast.com/developers/build/deployment-config/,
+   examples: https://docs.acurast.com/developers/examples/).
+2. **Secrets** go in `.env` (git-ignored). List each name in `includeEnvironmentVariables`;
+   values are encrypted and only decrypted on the phone. Never put secrets in code: the
+   bundle is public on IPFS.
+3. **Results:** console output is not visible to you. Pass a URL in an env var (a webhook,
+   your own API, or an ntfy.sh topic) and have the code POST its result there.
+4. **Check:** `acurast estimate-fee -o json`. On exit 1, fix what stderr names and run it
+   again. Only continue when it passes and enough phones match.
+5. **Deploy:** `acurast deploy --non-interactive --output json --exit-early`. With browser
+   signing, tell the user a wallet prompt is coming first. Keep the deployment id it prints.
+6. **Verify:** wait for the start time, then read the result URL. Nothing after a few
+   minutes: `acurast deployments <id>` shows whether a phone acknowledged it.
+7. **Clean up:** `acurast cancel <id> --network <network>` (or `acurast deployments --cleanup`)
+   returns unused locked funds. Do it for every deployment that is no longer needed.
 
 ## Runtimes
 
 - **NodeJS** (default): one bundled JS file, fastest start, most phones. Env vars via
   `_STD_.env["NAME"]`. Docs: /developers/build/nodejs-runtime-environment/
-- **Shell (Cargo)**: a Linux image running any language (Python, Go, Rust...).
-  Needs `runtime`, `image` and `entrypoint`. Docs: /developers/build/cargo-runtime-environment/
-- **Public URL**: the Acurast tunnel gives a deployment an HTTPS address without open ports.
-  Docs: /developers/getting-started/quickstart-tunnel/. Protect every route except a health
-  check; the URL is on the open internet.
-- **LLMs**: /developers/build/llm-on-acurast/
+- **Shell (Cargo)**: a Linux image for any language. Needs `runtime`, `image`, `entrypoint`.
+  Docs: /developers/build/cargo-runtime-environment/
+- **Public HTTPS URL** via the Acurast tunnel, no open ports: /developers/getting-started/quickstart-tunnel/.
+  Protect every route except a health check; the URL is on the open internet.
+- **LLMs on phones**: /developers/build/llm-on-acurast/
 
-## Wording
-
-Code runs in an isolated runtime on the phone, secured by the phone's Trusted Execution
-Environment (TEE), which attests the hardware and holds the keys. Do not say code runs
-"inside the TEE" or "in an enclave".
+When describing Acurast in code comments or docs: code runs in an isolated runtime secured
+by the phone's Trusted Execution Environment (TEE), which attests the hardware and holds the
+keys. It does not run "inside the TEE" or "in an enclave".
 
 ## Paying in USDC instead (x402)
 
-No ACU? The Deploy Agent accepts USDC on Base through x402:
-https://docs.acurast.com/developers/tools/deploy-agent/. Payments settle on Base, so the
-wallet also needs a little ETH on Base for gas, not only USDC.
+Only when there is no ACU: the Deploy Agent accepts USDC on Base through x402,
+https://docs.acurast.com/developers/tools/deploy-agent/. The wallet also needs a little ETH
+on Base for gas.
 
 ## Fair use
 

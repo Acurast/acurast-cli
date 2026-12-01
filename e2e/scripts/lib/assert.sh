@@ -38,7 +38,7 @@ assert_stdout_contains() {
 assert_file_contains() {
   local path="$1"
   local needle="$2"
-  if ! grep -qF "$needle" "$path"; then
+  if ! grep -qF -- "$needle" "$path"; then
     echo "ASSERT FAIL: $path does not contain: $needle" >&2
     exit 1
   fi

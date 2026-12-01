@@ -79,7 +79,7 @@ acurast cancel <deployment-id> --network canary   # return unused locked funds
 ```
 
 - **Exit codes:** `0` = success, `1` = failure. Errors go to stderr, so `--output json` keeps stdout parseable.
-- **Signing:** after `acurast login`, `deploy`, `cancel`, `deployments --cleanup` and `deployments <id> --update-env-vars` open the browser wallet for every transaction, so the agent never holds a key and a person approves each payment. `estimate-fee` and `deployments ls` only need the address. Without a login, the CLI signs with `ACURAST_MNEMONIC` from `.env` (use a dedicated wallet with a small balance, never your main one). `deployments update script|editor` still need the mnemonic.
+- **Signing:** after `acurast login`, `deploy`, `cancel`, `deployments --cleanup`, `deployments <id> --update-env-vars` and `deployments update script|editor` open the browser wallet for every transaction, so the agent never holds a key and a person approves each payment. `estimate-fee` and `deployments ls` only need the address. Without a login, the CLI signs with `ACURAST_MNEMONIC` from `.env` (use a dedicated wallet with a small balance, never your main one).
 - **`init` flags:** `--name`, `--network`, `--signing browser|mnemonic`, `--duration` (run once) or `--interval` + `--executions`, `--file`. Missing values fall back to defaults with `--non-interactive` (name from `package.json` or the folder, run once for `1m`, `dist/bundle.js`, signing `mnemonic` unless `--signing browser`).
 - **Agent skill:** `npx skills add Acurast/acurast-cli` installs [`skills/acurast`](skills/acurast/SKILL.md) for Claude Code, Codex, Antigravity and other agents that read `SKILL.md`.
 - **Test on canary first:** free cACU from the [faucet](https://faucet.acurast.com).
