@@ -25,6 +25,7 @@ CLI flag or runtime API, and never invent fields:
    need the address (`acurast whoami`).
 2. **Prefer browser signing.** After `acurast login` the user approves every transaction
    (deploy, cancel, cleanup, env updates) in their own wallet, and no key is on disk.
+   The CLI prints `You are signing: ...` before each prompt; relay that line to the user.
    Run `acurast login` only if the user can see the browser; otherwise ask them to run it.
 3. **If you must hold a key**, it is a dedicated wallet with a small balance the user chose
    (the balance is the spending limit), as `ACURAST_MNEMONIC` in a git-ignored `.env`.
@@ -41,8 +42,9 @@ CLI flag or runtime API, and never invent fields:
 
 ## Workflow
 
-Install with `npm install -g @acurast/cli`. Never answer interactive prompts: every
-command below has flags. Exit code 0 means success, 1 means failure, with the reason on stderr.
+Install with `npm install -g @acurast/cli`. If the CLI rejects a flag or command below as
+unknown, it is outdated: run `npm install -g @acurast/cli@latest`. Never answer
+interactive prompts: every command below has flags. Exit code 0 means success, 1 means failure, with the reason on stderr.
 
 1. **Create:** `acurast new <name> --template nodejs` (or `cargo`, `blank`), then in that folder
    `acurast init --non-interactive --network canary --signing browser --duration 1m`.
@@ -54,16 +56,17 @@ command below has flags. Exit code 0 means success, 1 means failure, with the re
    bundle is public on IPFS.
 3. **Results:** console output is not visible to you. Pass a URL in an env var (a webhook,
    your own API, or an ntfy.sh topic) and have the code POST its result there.
-4. **Check:** `acurast balance --network canary` and `acurast estimate-fee -o json`. `init` writes a generous default price, so set
-   `maxCostPerExecution` close to the suggested price it reports (keep enough phones
+4. **Check:** `acurast balance --network canary` and `acurast estimate-fee -o json`. `init`
+   writes a generous default price, so set `maxCostPerExecution` close to the suggested price it reports (keep enough phones
    matching). Then `acurast deploy --non-interactive --dry-run`, which also fails if the
-   deployment could lock more than the balance. On exit 1, fix what stderr names and run
+   deployment could lock more than the spendable balance. On exit 1, fix what stderr names and run
    it again. Only continue when both pass.
 5. **Deploy:** `acurast deploy --non-interactive --output json --exit-early`. With browser
    signing, tell the user a wallet prompt is coming first. Keep the deployment id it prints.
 6. **Verify:** `acurast status <id> --network <network> -o json` shows the state, how many
-   phones acknowledged it, executions reported and budget left. After the start time,
-   read the result URL; executions reported but no result means your code failed to POST.
+   phones acknowledged it and the budget still locked. A phone that finished its executions
+   drops off the list, and the locked budget falls when executions are paid. After the
+   start time, read the result URL; budget paid but no result means your code failed to POST.
 7. **Clean up:** `acurast cancel <id> --network <network>` (or `acurast deployments --cleanup`)
    returns unused locked funds. Do it for every deployment that is no longer needed.
 

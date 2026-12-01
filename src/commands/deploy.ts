@@ -10,7 +10,6 @@ import {
   NOOP_LOGGER,
 } from '@acurast/sdk/deploy'
 import {
-  getBalance,
   convertConfigToJob,
   DEFAULT_START_DELAY,
   isStartAtMsFromNow,
@@ -52,6 +51,7 @@ import { getSigningMode } from '../util/authStore.js'
 import { signingNoticeLine } from '../util/signingNotice.js'
 import { buildDeploySummary } from '../acurast/deploySummary.js'
 import { assertSessionUsable, resolveSigner } from '../util/signer.js'
+import { getSpendableBalance } from '../util/spendableBalance.js'
 import { storeDeployment } from '../acurast/storeDeployment.js'
 import { acurastColor } from '../util.js'
 import { humanTime } from '../util/humanTime.js'
@@ -502,7 +502,7 @@ export async function executeDeployFlow(
     noInitWarn: true,
   })
 
-  const balance = await getBalance(api, wallet.address)
+  const balance = await getSpendableBalance(api, wallet.address)
 
   const symbol = getSymbolForNetwork(config.network)
 
@@ -690,7 +690,7 @@ export async function executeDeployFlow(
   const maxTotalCost = getFeeAnalysis(config).maxTotalCostCACU
   if (maxTotalCost.gt(balance)) {
     throw new Error(
-      `This deployment can lock up to ${maxTotalCost.toFixed()} ${symbol}, but ${wallet.address} holds ${balance} ${symbol}. Top up the account, or lower the maximum cost per execution, the number of executions or the duration.`
+      `This deployment can lock up to ${maxTotalCost.toFixed()} ${symbol}, but ${wallet.address} can spend ${balance} ${symbol} (transaction fees come on top). Top up the account, or lower the maximum cost per execution, the number of executions or the duration.`
     )
   }
 
@@ -1059,7 +1059,10 @@ export async function executeDeployFlow(
     // otherwise surface as an unhandled rejection with a raw stack trace.
     jobRegistration.catch((err) => {
       filelogger.error(`Deployment failed: ${err?.stack ?? err}`)
-      console.error(`Deployment failed: ${err?.message ?? err}`)
+      const message = `Deployment failed: ${err?.message ?? err}`
+      console.error(message)
+      // Same contract as the central handler: `-o json` ends with the error on stdout.
+      if (options.output === 'json') log('', JSON.stringify({ error: message }))
       process.exit(1)
     })
     try {

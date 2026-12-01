@@ -152,7 +152,11 @@ export const addCommandDeployments = (program: Command) => {
           const rpcForCleanup = getRpcForNetwork(network)
           filelogger.info(`Connecting to ${network} RPC: ${rpcForCleanup}`)
           const acurast = new AcurastService(rpcForCleanup)
-          const { wallet, cleanup } = await getCommandSigner()
+          const { wallet, cleanup } = await getCommandSigner(
+            deploymentId
+              ? `clean up deployment ${deploymentId} on ${network}`
+              : `clean up ended deployments on ${network} (one signature each)`
+          )
 
           try {
             if (deploymentId) {
@@ -253,7 +257,9 @@ export const addCommandDeployments = (program: Command) => {
           const abortIfPastStartMs =
             startTime && startTime > Date.now() ? startTime - 60_000 : undefined
 
-          const { wallet, cleanup } = await getCommandSigner()
+          const { wallet, cleanup } = await getCommandSigner(
+            `set environment variables for deployment ${deploymentId} on ${network}`
+          )
           const { hash } = await setEnvVars(job, {
             wallet,
             rpcEndpoint,
@@ -377,7 +383,9 @@ export const addCommandDeployments = (program: Command) => {
           return
         }
 
-        const { wallet, cleanup } = await getCommandSigner()
+        const { wallet, cleanup } = await getCommandSigner(
+          `set the script of deployment ${deploymentId} on ${options.network} to ${scriptIpfs}`
+        )
 
         const rpcForUpdate = getRpcForNetwork(options.network)
         filelogger.info(`Connecting to ${options.network} RPC: ${rpcForUpdate}`)
@@ -455,7 +463,9 @@ export const addCommandDeployments = (program: Command) => {
           return
         }
 
-        const { wallet, cleanup } = await getCommandSigner()
+        const { wallet, cleanup } = await getCommandSigner(
+          `hand editor rights of deployment ${deploymentId} on ${options.network} to ${newEditorAddress}`
+        )
 
         const rpcForUpdate = getRpcForNetwork(options.network)
         filelogger.info(`Connecting to ${options.network} RPC: ${rpcForUpdate}`)

@@ -146,6 +146,14 @@ export const addCommandStatus = (program: Command) => {
           console.log(
             `Budget:   ${result.budgetLeft} ${result.symbol} still locked (cancel returns what is unused)`
           )
+          if (
+            result.phase !== 'not started' &&
+            result.processors.length === 0
+          ) {
+            console.log(
+              'Note:     a phone that finished its executions is removed from this list. A locked budget below the amount at deploy time means executions were paid.'
+            )
+          }
           console.log(`Hub:      ${result.hub}`)
         } finally {
           await api.disconnect()

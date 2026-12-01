@@ -62,6 +62,9 @@ node -e '
 mkdir -p "$SCENARIO_DIR/bad-flag" && cd "$SCENARIO_DIR/bad-flag"
 expect_failure "init --duration 10s" acurast init --non-interactive --signing browser --duration 10s
 assert_file_contains "$SCENARIO_DIR/err.txt" '--duration: Deployments must run for at least 1 minute'
+expect_failure "init with project flags next to an existing acurast.json" bash -c 'cp "$1" . && acurast init --non-interactive --name other --signing browser' _ "$E2E_ROOT/fixtures/with-acurast-json/acurast.json"
+assert_file_contains "$SCENARIO_DIR/err.txt" 'acurast.json already exists, so --name cannot be applied'
+rm -f acurast.json
 expect_failure "init --interval without --executions" acurast init --non-interactive --signing browser --interval 5min
 assert_file_contains "$SCENARIO_DIR/err.txt" '--interval needs --executions'
 expect_failure "init --duration with --interval" acurast init --non-interactive --signing browser --duration 2m --interval 5min --executions 3
@@ -79,6 +82,7 @@ assert_file_contains "$SCENARIO_DIR/err.txt" '- execution.type: Invalid literal 
 
 expect_failure "deploy -o json with invalid config" run_acurast deploy e2e-existing --non-interactive --output json
 assert_file_contains "$SCENARIO_DIR/err.txt" 'Project config is invalid'
+assert_file_contains "$SCENARIO_DIR/out.txt" '{"error":"Project config is invalid'
 node -e '
   const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean)
   for (const l of lines) { try { JSON.parse(l) } catch { console.error("ASSERT FAIL: non-JSON on stdout: " + l); process.exit(1) } }
@@ -102,6 +106,7 @@ json_only() {
   '
 }
 run_acurast balance --network canary -o json 2>/dev/null | json_only
+run_acurast balance --network canary -o json 2>/dev/null | grep -q '"spendable":' || { echo 'ASSERT FAIL: balance has no spendable field' >&2; exit 1; }
 run_acurast deployments ls --network canary -o json 2>/dev/null | json_only
 expect_failure "status of a deployment that does not exist" run_acurast status 999999999 --network canary
 assert_file_contains "$SCENARIO_DIR/err.txt" 'not found on canary'

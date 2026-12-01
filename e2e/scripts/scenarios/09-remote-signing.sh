@@ -61,6 +61,7 @@ acurast status "$ID" --network canary -o json | node -e '
   if (!s.id.endsWith(":" + process.argv[1]) || s.replicas !== 1) { console.error("ASSERT FAIL: status", JSON.stringify(s)); process.exit(1) }
 ' "$ID"
 OUT="$(wallet cancel "$ID" --network canary 2>&1)"
+assert_stdout_contains "$OUT" "You are signing: cancel deployment $ID on canary"
 assert_stdout_contains "$OUT" "Deployment cancelled"
 if acurast status "$ID" --network canary >/dev/null 2>&1; then
   echo "ASSERT FAIL: status must fail for a cancelled deployment" >&2
@@ -94,7 +95,7 @@ OUT="$(FAKE_WALLET_REJECT=1 wallet deploy --non-interactive --exit-early 2>&1)"
 CODE=$?
 set -e
 assert_exit "$CODE" 1 "deploy rejected in the wallet"
-assert_stdout_contains "$OUT" "Rejected by user"
+assert_stdout_contains "$OUT" "Deployment failed: Rejected by user"
 if grep -q "Deployment registered" <<<"$OUT"; then
   echo "ASSERT FAIL: a rejected deploy must not register" >&2
   exit 1

@@ -15,7 +15,10 @@ export const addCommandCancel = (program: Command) => {
     )
     .argument('<deployment-id>', 'Numeric local job / deployment ID')
     .addOption(
-      new Option('-n, --network <network>', 'Network to use (mainnet or canary)')
+      new Option(
+        '-n, --network <network>',
+        'Network to use (mainnet or canary)'
+      )
         .choices(['mainnet', 'canary'])
         .default('mainnet')
     )
@@ -33,7 +36,9 @@ export const addCommandCancel = (program: Command) => {
         const network =
           readDeploymentFile(deploymentId)?.config.network || options.network
 
-        const { wallet, cleanup } = await getCommandSigner()
+        const { wallet, cleanup } = await getCommandSigner(
+          `cancel deployment ${deploymentId} on ${network}`
+        )
 
         const spinner = ora.default(
           `Cancelling deployment ${deploymentId} on ${network}...`
@@ -46,7 +51,9 @@ export const addCommandCancel = (program: Command) => {
           spinner.succeed('Deployment cancelled')
           console.log('Transaction ID:', hash.toString())
         } catch (error: any) {
-          spinner.fail(`Failed to cancel deployment: ${error?.message ?? error}`)
+          spinner.fail(
+            `Failed to cancel deployment: ${error?.message ?? error}`
+          )
         } finally {
           cleanup()
           await acurast.disconnect()

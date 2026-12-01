@@ -23,7 +23,8 @@ import type { DeploySummary } from '../acurast/deploySummary.js'
  */
 export async function resolveSigner(
   mode: SigningMode,
-  getSummary?: (callIndex: number) => DeploySummary | undefined
+  getSummary?: (callIndex: number) => DeploySummary | undefined,
+  description?: string
 ): Promise<{
   wallet: AcurastSigner & { address: string }
   cleanup: () => void
@@ -67,6 +68,8 @@ export async function resolveSigner(
         console.log(
           '\nOpening your browser to sign the transaction with your wallet...'
         )
+        // The Hub page only describes deploys; say here what the wallet is asked to sign.
+        if (description) console.log(`You are signing: ${description}`)
         console.log(`If it does not open automatically, visit:\n  ${url}\n`)
       },
     })
@@ -94,10 +97,10 @@ export const assertSessionUsable = (mode: SigningMode): void => {
 }
 
 /** Signer for commands other than deploy (cancel, cleanup, env updates): browser wallet when logged in, else the mnemonic. */
-export const getCommandSigner = async () => {
+export const getCommandSigner = async (description: string) => {
   const mode = getSigningMode()
   assertSessionUsable(mode)
-  return resolveSigner(mode)
+  return resolveSigner(mode, undefined, description)
 }
 
 /** The account address, for read-only commands. Never starts the signing bridge. */

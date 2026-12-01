@@ -228,12 +228,22 @@ export const addCommandInit = (program: Command) => {
       '--file <path>',
       'Bundled JavaScript file to run (default: package.json main, else dist/bundle.js)'
     )
-    .action(async (options: InitOptions) => {
+    .action(async (options: InitOptions, command: Command) => {
       const nonInteractive = options.nonInteractive ?? false
       console.log('Initializing Acurast CLI')
 
       if (existsSync('./acurast.json')) {
         console.log('An acurast.json file already exists')
+
+        // This path only tops up .env, so project flags would be dropped silently.
+        const ignored = ['name', 'network', 'duration', 'interval', 'executions', 'file']
+          .filter((name) => command.getOptionValueSource(name) === 'cli')
+          .map((name) => `--${name}`)
+        if (ignored.length > 0) {
+          throw new Error(
+            `acurast.json already exists, so ${ignored.join(', ')} cannot be applied. Edit acurast.json instead.`
+          )
+        }
 
         // Topping up an existing project: keep the legacy behaviour of ensuring
         // a local mnemonic in .env, and don't prompt (this path is also used
@@ -281,6 +291,11 @@ export const addCommandInit = (program: Command) => {
           : 'mnemonic')
 
       setupEnvFile(signingMode)
+      if (signingMode === 'browser' && process.env.ACURAST_MNEMONIC) {
+        console.log(
+          'Note: ACURAST_MNEMONIC is set, so the CLI signs with that key. Remove it, or run `acurast login --project`, to sign with your browser wallet.'
+        )
+      }
 
       const packagePath = path.resolve('package.json')
       let projectNameFromPackageJson: string | undefined
