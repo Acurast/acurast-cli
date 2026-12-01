@@ -38,8 +38,8 @@ assert_no_deploy_artifacts "$SCENARIO_DIR"
 
 # Interactive wizard driven through a pseudo-tty; answers "yes" to persisting
 # the wizard answers as VPS_* variables in .env.
-OUT="$(run_vps_interactive_dry_run 2>&1)"
-CODE=$?
+CODE=0
+OUT="$(run_vps_interactive_dry_run 2>&1)" || CODE=$?
 assert_exit "$CODE" 0 "acurast deploy vps --dry-run (interactive wizard)"
 assert_stdout_contains "$OUT" "Dry run, not deploying"
 assert_no_deploy_artifacts "$SCENARIO_DIR"

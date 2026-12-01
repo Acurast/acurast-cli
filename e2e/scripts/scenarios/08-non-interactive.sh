@@ -82,6 +82,15 @@ node -e '
   for (const l of lines) { try { JSON.parse(l) } catch { console.error("ASSERT FAIL: non-JSON on stdout: " + l); process.exit(1) } }
 ' "$SCENARIO_DIR/out.txt"
 
+# --- a deployment that would lock more than the balance fails before signing ---
+node -e '
+  const fs = require("fs"); const j = JSON.parse(fs.readFileSync("acurast.json"))
+  j.projects["e2e-existing"].execution.type = "onetime"; j.projects["e2e-existing"].maxCostPerExecution = 1e20
+  fs.writeFileSync("acurast.json", JSON.stringify(j))
+'
+expect_failure "deploy that exceeds the balance" run_acurast deploy e2e-existing --non-interactive --dry-run
+assert_file_contains "$SCENARIO_DIR/err.txt" 'Lower maxCostPerExecution in acurast.json'
+
 # --- other handled errors exit 1 too ---
 expect_failure "cancel with a bad id" run_acurast cancel abc
 expect_failure "deployments without a deployment file" run_acurast deployments 123

@@ -30,7 +30,7 @@ import type {
   AcurastProjectConfig,
   EnvVar,
 } from '@acurast/sdk/types'
-import { checkMatchWithReward } from '@acurast/sdk/matcher'
+import { checkMatchWithReward, getFeeAnalysis } from '@acurast/sdk/matcher'
 import type { PricingAdvice } from '@acurast/sdk/matcher'
 import {
   getDevtoolsViewKey,
@@ -699,6 +699,18 @@ export async function executeDeployFlow(
     }
   }
 
+  // Check the lock against the balance before anything is signed; the chain
+  // would only answer with `Token: FundsUnavailable`.
+  const maxTotalCost = getFeeAnalysis(config).maxTotalCostCACU
+  if (maxTotalCost.gt(balance)) {
+    const suggested = pricingAdvice?.suggestedPrice
+      ? ` (market suggestion: ${pricingAdvice.suggestedPrice.shiftedBy(-ACURAST_DECIMALS).toFixed()} ${symbol})`
+      : ''
+    throw new Error(
+      `This deployment can lock up to ${maxTotalCost.toFixed()} ${symbol}, but ${wallet.address} holds ${balance} ${symbol}. Lower maxCostPerExecution in acurast.json${suggested} or top up the account.`
+    )
+  }
+
   if (options.dryRun) {
     filelogger.debug('🧪 Dry run, not deploying.')
     log('🧪 Dry run, not deploying.')
@@ -1060,17 +1072,13 @@ export async function executeDeployFlow(
       { concurrent: false, rendererOptions: { collapseSubtasks: false } }
     )
 
-    jobRegistration
-      .then((job) => {
-        // console.log(job);
-      })
-      .catch((err) => {
-        // console.error(err)
-        // if (err.message) {
-        //   throw new Error(err.message)
-        // }
-        throw err
-      })
+    // A failed registration (rejected in the wallet, FundsUnavailable, ...) would
+    // otherwise surface as an unhandled rejection with a raw stack trace.
+    jobRegistration.catch((err) => {
+      filelogger.error(`Deployment failed: ${err?.stack ?? err}`)
+      console.error(`Deployment failed: ${err?.message ?? err}`)
+      process.exit(1)
+    })
     try {
       await tasks.run()
 

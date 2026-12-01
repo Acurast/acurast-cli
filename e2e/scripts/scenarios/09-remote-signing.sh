@@ -23,6 +23,11 @@ wallet() { node "$FAKE_WALLET" acurast "$@"; }
 
 echo 'console.log("acurast e2e")' > index.js
 acurast init --non-interactive --name e2e-remote --network canary --signing browser --file index.js --duration 1m </dev/null >/dev/null
+# Keep each lock small (0.005 cACU, about the market price) so the e2e wallet lasts.
+node -e '
+  const fs = require("fs"); const j = JSON.parse(fs.readFileSync("acurast.json"))
+  j.projects["e2e-remote"].maxCostPerExecution = 5000000000; fs.writeFileSync("acurast.json", JSON.stringify(j, null, 2))
+'
 
 # Login pins this project to the wallet; signing mode must be remote.
 OUT="$(wallet login --project --network canary 2>&1)"

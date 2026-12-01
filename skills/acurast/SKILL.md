@@ -28,12 +28,16 @@ CLI flag or runtime API, and never invent fields:
    Run `acurast login` only if the user can see the browser; otherwise ask them to run it.
 3. **If you must hold a key**, it is a dedicated wallet with a small balance the user chose
    (the balance is the spending limit), as `ACURAST_MNEMONIC` in a git-ignored `.env`.
-   Never the user's main wallet.
-4. **Canary first** (`--network canary`, cACU from https://faucet.acurast.com; the faucet
+   Never the user's main wallet. The CLI reads `.env` from the folder it runs in: if the key
+   sits elsewhere, `mv` that file into the project instead of copying it, so it exists once.
+4. **Know who signs.** A project login (`acurast login --project`) wins over a mnemonic in
+   `.env`, which wins over a global login. Run `acurast whoami` before any transaction; it
+   prints the address and whether the browser wallet or the local key signs.
+5. **Canary first** (`--network canary`, cACU from https://faucet.acurast.com; the faucet
    has a CAPTCHA, so the user claims it). Mainnet ACU has no faucet.
-5. **Ask before spending on mainnet**: state the maximum cost
+6. **Ask before spending on mainnet**: state the maximum cost
    (`maxCostPerExecution` x executions x `numberOfReplicas`) and wait for a yes.
-6. Never present ACU as an investment or predict prices or returns.
+7. Never present ACU as an investment or predict prices or returns.
 
 ## Workflow
 
@@ -50,8 +54,11 @@ command below has flags. Exit code 0 means success, 1 means failure, with the re
    bundle is public on IPFS.
 3. **Results:** console output is not visible to you. Pass a URL in an env var (a webhook,
    your own API, or an ntfy.sh topic) and have the code POST its result there.
-4. **Check:** `acurast estimate-fee -o json`. On exit 1, fix what stderr names and run it
-   again. Only continue when it passes and enough phones match.
+4. **Check:** `acurast estimate-fee -o json`. `init` writes a generous default price, so set
+   `maxCostPerExecution` close to the suggested price it reports (keep enough phones
+   matching). Then `acurast deploy --non-interactive --dry-run`, which also fails if the
+   deployment could lock more than the balance. On exit 1, fix what stderr names and run
+   it again. Only continue when both pass.
 5. **Deploy:** `acurast deploy --non-interactive --output json --exit-early`. With browser
    signing, tell the user a wallet prompt is coming first. Keep the deployment id it prints.
 6. **Verify:** wait for the start time, then read the result URL. Nothing after a few
