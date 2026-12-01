@@ -33,11 +33,12 @@ CLI flag or runtime API, and never invent fields:
    sits elsewhere, `mv` that file into the project instead of copying it, so it exists once.
 4. **Know who signs.** A project login (`acurast login --project`) wins over a mnemonic in
    `.env`, which wins over a global login. Run `acurast whoami` before any transaction; it
-   prints the address and whether the browser wallet or the local key signs.
+   prints `Signs as: <address>` and whether the browser wallet or the local key signs.
 5. **Canary first** (`--network canary`, cACU from https://faucet.acurast.com; the faucet
    has a CAPTCHA, so the user claims it). Mainnet ACU has no faucet.
 6. **Ask before spending on mainnet**: state the maximum cost
-   (`maxCostPerExecution` x executions x `numberOfReplicas`) and wait for a yes.
+   (`maxCostPerExecution` x executions x `numberOfReplicas`; the config value is in
+   units of 10^-12 ACU, so 10000000000 is 0.01 ACU) and wait for a yes.
 7. Never present ACU as an investment or predict prices or returns.
 
 ## Workflow
@@ -61,7 +62,10 @@ interactive prompts: every command below has flags. Exit code 0 means success, 1
    matching). Then `acurast deploy --non-interactive --dry-run`, which also fails if the
    deployment could lock more than the spendable balance. On exit 1, fix what stderr names and run
    it again. Only continue when both pass.
-5. **Deploy:** `acurast deploy --non-interactive --output json --exit-early`. With browser
+5. **Deploy:** on mainnet, stop here unless the user has said yes to the stated maximum
+   cost in this conversation. No answer is not a yes: report the cost and the command
+   you would run, and do not run it. Then
+   `acurast deploy --non-interactive --output json --exit-early`. With browser
    signing, tell the user a wallet prompt is coming first. Keep the deployment id it prints.
 6. **Verify:** `acurast status <id> --network <network> -o json` shows the state, how many
    phones acknowledged it and the budget still locked. A phone that finished its executions

@@ -2,7 +2,7 @@ import { Command, Option } from 'commander'
 
 import { AcurastService } from '@acurast/sdk/chain'
 
-import { getRpcForNetwork } from '../config.js'
+import { getRpcForNetwork, type CliNetwork } from '../config.js'
 import { readDeploymentFile } from '../util/readDeploymentFile.js'
 import * as ora from '../util/ora.js'
 import { getCommandSigner } from '../util/signer.js'
@@ -17,15 +17,15 @@ export const addCommandCancel = (program: Command) => {
     .addOption(
       new Option(
         '-n, --network <network>',
-        'Network to use (mainnet or canary)'
+        'Network to use (mainnet, canary, or devnet)'
       )
-        .choices(['mainnet', 'canary'])
+        .choices(['mainnet', 'canary', 'devnet'])
         .default('mainnet')
     )
     .action(
       async (
         deploymentIdArg: string,
-        options: { network: 'mainnet' | 'canary' }
+        options: { network: CliNetwork }
       ) => {
         const deploymentId = Number(deploymentIdArg)
 

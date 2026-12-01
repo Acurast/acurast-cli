@@ -97,6 +97,10 @@ node -e '
 expect_failure "deploy that exceeds the balance" run_acurast deploy e2e-existing --non-interactive --dry-run
 assert_file_contains "$SCENARIO_DIR/err.txt" 'Top up the account, or lower the maximum cost per execution'
 
+# --- whoami names the address a local key signs with, without printing the key ---
+OUT="$(run_acurast whoami)"
+assert_stdout_contains "$OUT" "Signs as:     5"
+
 # --- read-only commands for agents: JSON on stdout ---
 json_only() {
   node -e '

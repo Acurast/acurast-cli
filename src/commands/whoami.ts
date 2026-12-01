@@ -6,6 +6,7 @@ import {
   getProjectAuth,
 } from '../util/authStore.js'
 import { acurastColor } from '../util.js'
+import { getAccountAddress } from '../util/signer.js'
 
 const sourceLabel: Record<string, string> = {
   project: 'project pin (./.acurast)',
@@ -22,6 +23,12 @@ export const addCommandWhoami = (program: Command) => {
       const auth = getActiveAuth()
       const mode = getSigningMode()
       const source = getAuthSource()
+      // The address that signs, which is not the logged-in one when a mnemonic
+      // in .env takes precedence over a global login.
+      const signer =
+        mode === 'remote' || process.env.ACURAST_MNEMONIC
+          ? await getAccountAddress()
+          : undefined
 
       if (!auth) {
         console.log(
@@ -29,6 +36,7 @@ export const addCommandWhoami = (program: Command) => {
         )
         console.log(`Signing mode: ${mode}`)
         console.log(`Source:       ${sourceLabel[source]}`)
+        if (signer) console.log(`Signs as:     ${signer}`)
         return
       }
 
@@ -39,6 +47,7 @@ export const addCommandWhoami = (program: Command) => {
       if (auth.lastUsedAt) console.log(`Last used at:   ${auth.lastUsedAt}`)
       console.log(`Signing mode:   ${mode}`)
       console.log(`Source:         ${sourceLabel[source]}`)
+      if (signer) console.log(`Signs as:       ${signer}`)
       if (getProjectAuth() && getAuthSource() === 'project') {
         console.log('(This project pins its own account; run `acurast logout --project` to unpin.)')
       }
