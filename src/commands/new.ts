@@ -32,7 +32,8 @@ const finishNewProject = (
       fs.writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2))
       spinner.succeed('package.json updated successfully')
     } catch (error) {
-      spinner.fail('Failed to update package.json')
+      // Not fatal: the project is there, only its name in package.json is not set.
+      spinner.warn('Could not update package.json')
       console.error(`Error updating package.json:`, error)
     }
   }
@@ -45,7 +46,8 @@ const finishNewProject = (
     process.chdir(cwd)
     spinner.succeed('Git repository initialized')
   } catch (error) {
-    spinner.fail('Failed to initialize git repository')
+    // Not fatal (e.g. git is not installed): warn, keep exit code 0.
+    spinner.warn('Could not initialize a git repository')
     console.error(`Error:`, error)
   }
 
@@ -55,7 +57,10 @@ const finishNewProject = (
       execSync('npm install', { cwd: projectPath, stdio: 'ignore' })
       spinner.succeed('Dependencies installed')
     } catch (error) {
-      spinner.fail('Failed to install dependencies')
+      // Not fatal: the user can run `npm install` themselves.
+      spinner.warn(
+        'Could not install dependencies, run `npm install` in the project'
+      )
       console.error(`Error:`, error)
     }
   } else if (hasCargoToml) {

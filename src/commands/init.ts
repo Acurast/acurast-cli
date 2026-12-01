@@ -376,6 +376,9 @@ export const addCommandInit = (program: Command) => {
       if (options.interval && options.duration) {
         throw new Error('--duration and --interval cannot be combined')
       }
+      if (options.executions && !options.interval) {
+        throw new Error('--executions needs --interval')
+      }
       if (options.interval && !options.executions && nonInteractive) {
         throw new Error('--interval needs --executions')
       }

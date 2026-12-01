@@ -129,12 +129,23 @@ const deviceVersionsRefresh = fetchDeviceVersions().catch((err) => {
   filelogger.debug(`Failed to refresh device versions: ${err}`)
 })
 
+// The `--output` format of the command that runs, so a failure in `-o json` mode
+// is reported as JSON too.
+let outputFormat: unknown
+program.hook('preAction', (_program, actionCommand) => {
+  outputFormat = actionCommand.opts().output
+})
+
 Promise.allSettled([cliVersionCheck, deviceVersionsRefresh]).finally(() => {
   // Every failure ends up here: message on stderr, exit code 1, so scripts and
   // AI agents can rely on the exit code instead of parsing the output.
   program.parseAsync(process.argv).catch((error: unknown) => {
     filelogger.error(`${error instanceof Error ? error.stack : error}`)
-    console.error(error instanceof Error ? error.message : String(error))
+    const message = error instanceof Error ? error.message : String(error)
+    console.error(message)
+    // `-o json` prints one JSON object per line on stdout; end with the error
+    // so a caller that only reads stdout sees why the command failed.
+    if (outputFormat === 'json') console.log(JSON.stringify({ error: message }))
     process.exitCode = 1
   })
 })
