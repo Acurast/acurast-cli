@@ -19,29 +19,31 @@ mkdir -p "$SCENARIO_DIR"
 cd "$SCENARIO_DIR"
 
 # new (interactive template picker -> single choice)
-OUT="$(run_new_interactive e2e-full-flow 2>&1)"
-CODE=$?
+CODE=0
+OUT="$(run_new_interactive e2e-full-flow 2>&1)" || CODE=$?
 assert_exit "$CODE" 0 "acurast new (interactive)"
 assert_dir "e2e-full-flow"
 
 cd e2e-full-flow
 
 # init (interactive wizard): name, One Time, 2m (chain minimum is 1m), bundle path default
-OUT="$(run_init_interactive e2e-full-flow 2m 2>&1)"
-CODE=$?
+CODE=0
+OUT="$(run_init_interactive e2e-full-flow 2m 2>&1)" || CODE=$?
 assert_exit "$CODE" 0 "acurast init (interactive)"
 assert_stdout_contains "$OUT" "Successfully created"
 assert_file "acurast.json"
 assert_file ".env"
 assert_json_key "acurast.json" "projects.e2e-full-flow"
 
-# The wizard only writes network "mainnet". Deploy dry-run needs a funded
+# The wizard only writes network "mainnet" and a generous default price. Deploy dry-run needs a funded
 # wallet, and the e2e mnemonic is funded on canary, so switch the network the
 # same way a user would edit acurast.json before deploying.
 node -e "
   const fs = require('fs');
   const c = JSON.parse(fs.readFileSync('acurast.json', 'utf8'));
   c.projects['e2e-full-flow'].network = 'canary';
+  // The wizard's default price is far above the market; deploy refuses a lock above the balance.
+  c.projects['e2e-full-flow'].maxCostPerExecution = 5000000000;
   fs.writeFileSync('acurast.json', JSON.stringify(c, null, 2));
 "
 assert_file_contains "acurast.json" '"network": "canary"'
@@ -49,8 +51,8 @@ assert_file_contains "acurast.json" '"network": "canary"'
 npm run build --silent
 assert_file "dist/bundle.js"
 
-OUT="$(run_acurast deploy e2e-full-flow --dry-run --non-interactive --output json 2>&1)"
-CODE=$?
+CODE=0
+OUT="$(run_acurast deploy e2e-full-flow --dry-run --non-interactive --output json 2>&1)" || CODE=$?
 assert_exit "$CODE" 0 "acurast deploy --dry-run"
 assert_stdout_contains "$OUT" "Dry run, not deploying"
 assert_no_deploy_artifacts "$(pwd)"

@@ -19,8 +19,8 @@ mkdir -p "$SCENARIO_DIR"
 cd "$SCENARIO_DIR"
 
 # Interactive template picker: the repo has a single template, so Enter selects it.
-OUT="$(run_new_interactive e2e-new-app 2>&1)"
-CODE=$?
+CODE=0
+OUT="$(run_new_interactive e2e-new-app 2>&1)" || CODE=$?
 assert_exit "$CODE" 0 "acurast new (interactive)"
 assert_stdout_contains "$OUT" "created successfully"
 

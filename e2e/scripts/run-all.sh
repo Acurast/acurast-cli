@@ -43,6 +43,8 @@ SCENARIOS=(
   "$SCRIPT_DIR/scenarios/05-new-nodejs.sh"
   "$SCRIPT_DIR/scenarios/06-new-init-deploy.sh"
   "$SCRIPT_DIR/scenarios/07-deploy-vps-dry-run.sh"
+  "$SCRIPT_DIR/scenarios/08-non-interactive.sh"
+  "$SCRIPT_DIR/scenarios/09-remote-signing.sh"
 )
 
 for scenario in "${SCENARIOS[@]}"; do

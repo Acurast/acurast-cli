@@ -278,10 +278,7 @@ export const addCommandDeployVps = (deployCmd: Command) => {
         .default('text')
     )
     .addOption(
-      new Option(
-        '-ee, --exit-early',
-        'Do not wait for the deployment to finish.'
-      )
+      new Option('--exit-early', 'Do not wait for the deployment to finish.')
     )
     .addOption(
       new Option(
@@ -329,13 +326,7 @@ export const addCommandDeployVps = (deployCmd: Command) => {
           }
         }
 
-        let plan
-        try {
-          plan = buildVpsConfig(vpsOptions)
-        } catch (e: any) {
-          log(e.message)
-          return
-        }
+        const plan = buildVpsConfig(vpsOptions)
         const { envVars, domain, sshCommand } = plan
 
         const configResult = validateCliConfig(plan.config)

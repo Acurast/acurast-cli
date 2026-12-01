@@ -1,33 +1,11 @@
 import { Command, Option } from 'commander'
-import fs from 'fs'
 
-import { AcurastService, walletFromMnemonic } from '@acurast/sdk/chain'
-import type { AcurastDeployment } from '@acurast/sdk/types'
+import { AcurastService } from '@acurast/sdk/chain'
 
-import { getEnv, getRpcForNetwork } from '../config.js'
-import { ACURAST_DEPLOYMENTS_PATH } from '../constants.js'
+import { getRpcForNetwork, type CliNetwork } from '../config.js'
+import { readDeploymentFile } from '../util/readDeploymentFile.js'
 import * as ora from '../util/ora.js'
-
-const readDeploymentFile = (
-  deploymentId: number
-): AcurastDeployment | undefined => {
-  try {
-    const deploymentFilename = fs
-      .readdirSync(ACURAST_DEPLOYMENTS_PATH)
-      .find((f) => f.endsWith(`-${deploymentId}.json`))
-    if (deploymentFilename) {
-      return JSON.parse(
-        fs.readFileSync(
-          `${ACURAST_DEPLOYMENTS_PATH}/${deploymentFilename}`,
-          'utf8'
-        )
-      )
-    }
-  } catch {
-    // Directory may not exist yet
-  }
-  return undefined
-}
+import { getCommandSigner } from '../util/signer.js'
 
 export const addCommandCancel = (program: Command) => {
   program
@@ -37,28 +15,30 @@ export const addCommandCancel = (program: Command) => {
     )
     .argument('<deployment-id>', 'Numeric local job / deployment ID')
     .addOption(
-      new Option('-n, --network <network>', 'Network to use (mainnet or canary)')
-        .choices(['mainnet', 'canary'])
+      new Option(
+        '-n, --network <network>',
+        'Network to use (mainnet, canary, or devnet)'
+      )
+        .choices(['mainnet', 'canary', 'devnet'])
         .default('mainnet')
     )
     .action(
       async (
         deploymentIdArg: string,
-        options: { network: 'mainnet' | 'canary' }
+        options: { network: CliNetwork }
       ) => {
         const deploymentId = Number(deploymentIdArg)
 
         if (!deploymentId || isNaN(deploymentId)) {
-          console.log('Please provide a valid numeric deployment ID')
-          return
+          throw new Error('Please provide a valid numeric deployment ID')
         }
 
         const network =
           readDeploymentFile(deploymentId)?.config.network || options.network
 
-        const wallet = await walletFromMnemonic(getEnv('ACURAST_MNEMONIC'), {
-          name: 'AcurastCli',
-        })
+        const { wallet, cleanup } = await getCommandSigner(
+          `cancel deployment ${deploymentId} on ${network}`
+        )
 
         const spinner = ora.default(
           `Cancelling deployment ${deploymentId} on ${network}...`
@@ -71,8 +51,11 @@ export const addCommandCancel = (program: Command) => {
           spinner.succeed('Deployment cancelled')
           console.log('Transaction ID:', hash.toString())
         } catch (error: any) {
-          spinner.fail(`Failed to cancel deployment: ${error?.message ?? error}`)
+          spinner.fail(
+            `Failed to cancel deployment: ${error?.message ?? error}`
+          )
         } finally {
+          cleanup()
           await acurast.disconnect()
         }
       }

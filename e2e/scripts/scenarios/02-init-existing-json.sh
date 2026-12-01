@@ -18,8 +18,8 @@ cd "$SCENARIO_DIR"
 
 BEFORE="$(cat acurast.json)"
 
-OUT="$(run_acurast init 2>&1)"
-CODE=$?
+CODE=0
+OUT="$(run_acurast init 2>&1)" || CODE=$?
 assert_exit "$CODE" 0 "acurast init"
 assert_stdout_contains "$OUT" "already exists"
 

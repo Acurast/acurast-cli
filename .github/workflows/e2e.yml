@@ -5,6 +5,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Every run signs canary transactions with the same e2e wallet (ACURAST_E2E_MNEMONIC).
+# Two runs at once (a push and its pull_request run start together) race on the
+# account nonce and one of them fails, so only one e2e run may be active at a time.
+concurrency:
+  group: e2e-canary-wallet
+  cancel-in-progress: false
+
 jobs:
   e2e:
     name: Docker E2E

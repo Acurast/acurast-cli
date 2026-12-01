@@ -21,6 +21,8 @@ assert_exit() {
   local expected="$2"
   local label="${3:-command}"
   if [[ "$code" -ne "$expected" ]]; then
+    # Scenarios capture output in $OUT; show it, or a failure has no reason attached.
+    [[ -n "${OUT:-}" ]] && echo "$OUT" >&2
     echo "ASSERT FAIL: $label exited with $code (expected $expected)" >&2
     exit 1
   fi
@@ -30,6 +32,7 @@ assert_stdout_contains() {
   local haystack="$1"
   local needle="$2"
   if [[ "$haystack" != *"$needle"* ]]; then
+    echo "$haystack" >&2
     echo "ASSERT FAIL: stdout missing expected text: $needle" >&2
     exit 1
   fi
@@ -38,7 +41,7 @@ assert_stdout_contains() {
 assert_file_contains() {
   local path="$1"
   local needle="$2"
-  if ! grep -qF "$needle" "$path"; then
+  if ! grep -qF -- "$needle" "$path"; then
     echo "ASSERT FAIL: $path does not contain: $needle" >&2
     exit 1
   fi

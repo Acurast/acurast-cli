@@ -1,21 +1,17 @@
 import { Command, Option } from 'commander'
-import fs from 'fs'
 import { ApiPromise, WsProvider } from '@polkadot/api'
 
 import {
   AcurastService,
-  walletFromMnemonic,
   getBalance,
   setEnvVars,
   getAcknowledgedProcessors,
-  editScript,
-  transferEditor,
+  getDefaultQueue,
 } from '@acurast/sdk/chain'
-import type { Job, EnvVar, AcurastDeployment } from '@acurast/sdk/types'
-import { MultiOrigin } from '@acurast/sdk/types'
+import type { Job, EnvVar } from '@acurast/sdk/types'
+import { stringToHex } from '@polkadot/util'
 
 import {
-  getEnv,
   getIndexerConfigForNetwork,
   getProjectEnvVars,
   getRpcForNetwork,
@@ -26,6 +22,8 @@ import { filelogger } from '../util/fileLogger.js'
 import * as ora from '../util/ora.js'
 import { ACURAST_DEPLOYMENTS_PATH } from '../constants.js'
 import { LocalStorage } from '../util/LocalStorage.js'
+import { getAccountAddress, getCommandSigner } from '../util/signer.js'
+import { readDeploymentFile } from '../util/readDeploymentFile.js'
 
 export const addCommandDeployments = (program: Command) => {
   program
@@ -52,6 +50,14 @@ export const addCommandDeployments = (program: Command) => {
         .choices(['mainnet', 'canary', 'devnet'])
         .default('mainnet')
     )
+    .addOption(
+      new Option(
+        '-o, --output <format>',
+        'Output format for listing and viewing'
+      )
+        .choices(['text', 'json'])
+        .default('text')
+    )
     .action(
       async (
         arg: string,
@@ -59,34 +65,11 @@ export const addCommandDeployments = (program: Command) => {
           updateEnvVars?: boolean
           cleanup?: boolean
           network: CliNetwork
+          output: 'text' | 'json'
         }
       ) => {
-        const wallet = await walletFromMnemonic(getEnv('ACURAST_MNEMONIC'), {
-          name: 'AcurastCli',
-        })
-
-        const readDeploymentFile = (
-          deploymentId: number
-        ): AcurastDeployment | undefined => {
-          try {
-            const deploymentFilename = fs
-              .readdirSync(ACURAST_DEPLOYMENTS_PATH)
-              .find((f) => f.endsWith(`-${deploymentId}.json`))
-            if (deploymentFilename) {
-              return JSON.parse(
-                fs.readFileSync(
-                  `${ACURAST_DEPLOYMENTS_PATH}/${deploymentFilename}`,
-                  'utf8'
-                )
-              )
-            }
-          } catch {
-            // Directory may not exist yet
-          }
-          return undefined
-        }
-
         if (arg === 'ls' || arg === 'list') {
+          const address = await getAccountAddress()
           const spinner = ora.default('Loading deployments...')
           spinner.start()
 
@@ -115,7 +98,7 @@ export const addCommandDeployments = (program: Command) => {
                 params: {
                   pallet: 'Acurast',
                   variant: 'JobRegistrationStoredV2',
-                  account_id: wallet.address,
+                  account_id: address,
                   sort_order: 'desc',
                 },
                 id: 1,
@@ -125,20 +108,27 @@ export const addCommandDeployments = (program: Command) => {
             data = (await response.json()) as typeof data
           } catch (err: any) {
             spinner.stop()
-            console.log('Failed to fetch deployments:', err.message)
-            return
+            throw new Error(`Failed to fetch deployments: ${err.message}`)
           }
 
           spinner.stop()
 
           if (data.error) {
-            console.log('Error fetching deployments:', data.error.message)
-            return
+            throw new Error(`Error fetching deployments: ${data.error.message}`)
           }
 
           const items = data.result?.items || []
 
-          if (items.length === 0) {
+          if (options.output === 'json') {
+            console.log(
+              JSON.stringify(
+                items.map((item) => ({
+                  id: Number(item.data[1]),
+                  registered: item.block_time,
+                }))
+              )
+            )
+          } else if (items.length === 0) {
             console.log('No deployments found')
           } else {
             console.log('You have the following deployments:')
@@ -160,78 +150,85 @@ export const addCommandDeployments = (program: Command) => {
             readDeploymentFile(deploymentId)?.config.network) ||
             options.network) as CliNetwork
           const rpcForCleanup = getRpcForNetwork(network)
-          filelogger.info(
-            `Connecting to ${network} RPC: ${rpcForCleanup}`
-          )
+          filelogger.info(`Connecting to ${network} RPC: ${rpcForCleanup}`)
           const acurast = new AcurastService(rpcForCleanup)
+          const { wallet, cleanup } = await getCommandSigner(
+            deploymentId
+              ? `clean up deployment ${deploymentId} on ${network}`
+              : `clean up ended deployments on ${network} (one signature each)`
+          )
 
-          if (deploymentId) {
-            const spinner = ora.default(
-              `Cleaning up deployment ${deploymentId}...`
-            )
-            spinner.start()
-
-            await acurast.deregisterJob(wallet, deploymentId)
-
-            spinner.stop()
-            console.log(`Done`)
-          } else {
-            const spinner = ora.default(`Cleaning up old deployments...`)
-            spinner.start()
-            const jobs = await acurast.getAllJobs()
-
-            const now = Date.now()
-
-            const filteredJobs = jobs
-              .filter((job) => job.id[0].acurast === wallet.address)
-              .filter((job) => job.registration.schedule.endTime < now)
-              .sort((a, b) => a.id[1] - b.id[1])
-
-            spinner.stop()
-            console.log(`Found ${filteredJobs.length} deployments to clean up`)
-
-            const rpcEndpoint = getRpcForNetwork(network)
-            filelogger.info(
-              `Connecting to ${network} RPC: ${rpcEndpoint}`
-            )
-            const wsProvider = new WsProvider(rpcEndpoint)
-            const api = await ApiPromise.create({
-              provider: wsProvider,
-              noInitWarn: true,
-            })
-
-            let balanceBefore = await getBalance(api, wallet.address)
-
-            for (const job of filteredJobs) {
-              spinner.start(`Cleaning up deployment ${job.id[1]}...`)
-              await acurast.deregisterJob(wallet, job.id[1])
-              const balanceNew = await getBalance(api, wallet.address)
-              const diff = balanceNew - balanceBefore
-              const symbol = getSymbolForNetwork(network)
-              spinner.succeed(
-                `Deployment ${job.id[1]} cleaned up${diff > 0 ? `. ${symbol} regained: ${diff}` : ``}`
+          try {
+            if (deploymentId) {
+              const spinner = ora.default(
+                `Cleaning up deployment ${deploymentId}...`
               )
-              balanceBefore = balanceNew
+              spinner.start()
+
+              await acurast.deregisterJob(wallet, deploymentId)
+
+              spinner.stop()
+              console.log(`Done`)
+            } else {
+              const spinner = ora.default(`Cleaning up old deployments...`)
+              spinner.start()
+              const jobs = await acurast.getAllJobs()
+
+              const now = Date.now()
+
+              const filteredJobs = jobs
+                .filter((job) => job.id[0].acurast === wallet.address)
+                .filter((job) => job.registration.schedule.endTime < now)
+                .sort((a, b) => a.id[1] - b.id[1])
+
+              spinner.stop()
+              console.log(
+                `Found ${filteredJobs.length} deployments to clean up`
+              )
+
+              const rpcEndpoint = getRpcForNetwork(network)
+              filelogger.info(`Connecting to ${network} RPC: ${rpcEndpoint}`)
+              const wsProvider = new WsProvider(rpcEndpoint)
+              const api = await ApiPromise.create({
+                provider: wsProvider,
+                noInitWarn: true,
+              })
+
+              let balanceBefore = await getBalance(api, wallet.address)
+
+              for (const job of filteredJobs) {
+                spinner.start(`Cleaning up deployment ${job.id[1]}...`)
+                await acurast.deregisterJob(wallet, job.id[1])
+                const balanceNew = await getBalance(api, wallet.address)
+                const diff = balanceNew - balanceBefore
+                const symbol = getSymbolForNetwork(network)
+                spinner.succeed(
+                  `Deployment ${job.id[1]} cleaned up${diff > 0 ? `. ${symbol} regained: ${diff}` : ``}`
+                )
+                balanceBefore = balanceNew
+              }
+
+              await api.disconnect()
+
+              spinner.stop()
             }
-
-            await api.disconnect()
-
-            spinner.stop()
+          } finally {
+            cleanup()
+            await acurast.disconnect()
           }
-          await acurast.disconnect()
           return
         }
 
         if (!deploymentId || isNaN(deploymentId)) {
-          console.log('Please provide a deployment ID')
-          return
+          throw new Error('Please provide a deployment ID')
         }
 
         const deploymentFileData = readDeploymentFile(deploymentId)
 
         if (!deploymentFileData) {
-          console.log('Could not find deployment file.')
-          return
+          throw new Error(
+            `Could not find deployment file for ${deploymentId} in ${ACURAST_DEPLOYMENTS_PATH}. Run the command in the folder you deployed from.`
+          )
         }
 
         const network = deploymentFileData.config.network as CliNetwork
@@ -256,32 +253,34 @@ export const addCommandDeployments = (program: Command) => {
             throw new Error('No environment variables found for deployment')
           }
 
-          const startTime =
-            deploymentFileData.registration?.schedule?.startTime
+          const startTime = deploymentFileData.registration?.schedule?.startTime
           const abortIfPastStartMs =
-            startTime && startTime > Date.now()
-              ? startTime - 60_000
-              : undefined
+            startTime && startTime > Date.now() ? startTime - 60_000 : undefined
 
+          const { wallet, cleanup } = await getCommandSigner(
+            `set environment variables for deployment ${deploymentId} on ${network}`
+          )
           const { hash } = await setEnvVars(job, {
             wallet,
             rpcEndpoint,
             keyStore: new LocalStorage(),
             abortIfPastStartMs,
-          })
+          }).finally(cleanup)
 
           spinner.succeed(`${job.envVars?.length} environment variables set`)
 
           console.log('Transaction ID:', hash)
         } else {
-          if (job.id) {
-            console.log('Click here to open the deployment in your browser:')
-            console.log(
-              `https://hub.acurast.com/job-detail/acurast-${job.id[0].acurast}-${deploymentId}`
-            )
+          const hub = job.id
+            ? `https://hub.acurast.com/job-detail/acurast-${job.id[0].acurast}-${deploymentId}`
+            : undefined
+          if (options.output === 'text') {
+            if (hub) {
+              console.log('Click here to open the deployment in your browser:')
+              console.log(hub)
+            }
+            console.log('Deployment:', job)
           }
-
-          console.log('Deployment:', job)
 
           const acurast = new AcurastService(rpcEndpoint)
           await acurast.connect()
@@ -295,9 +294,13 @@ export const addCommandDeployments = (program: Command) => {
             job.id
           )
 
-          console.log('Assignments:', JSON.stringify(assignments, null, 2))
+          if (options.output === 'json') {
+            console.log(JSON.stringify({ hub, deployment: job, assignments }))
+          } else {
+            console.log('Assignments:', JSON.stringify(assignments, null, 2))
+          }
 
-          acurast.disconnect()
+          await acurast.disconnect()
 
           return
         }
@@ -314,29 +317,27 @@ export const addCommandDeployments = (program: Command) => {
 
   const parseDeploymentId = (
     deploymentId: string
-  ): { origin: 'Acurast'; address: string; number: number } | null => {
+  ): { origin: 'Acurast'; address: string; number: number } => {
     const parts = deploymentId.split(':')
     if (parts.length !== 3) {
-      console.error(
+      throw new Error(
         'Invalid deployment ID format. Expected format: "origin:address:number" (e.g., "Acurast:5CiPPseXPECbkjWCa6MnjNokrgYjMqmKndv2rSnekmSK2DjL:123456")'
       )
-      return null
     }
     const [origin, address, numberStr] = parts
     const number = Number(numberStr)
     if (isNaN(number)) {
-      console.error('Invalid deployment number. Please provide a valid number.')
-      return null
+      throw new Error(
+        'Invalid deployment number. Please provide a valid number.'
+      )
     }
     if (origin !== 'Acurast') {
-      console.error('Invalid origin. Currently only "Acurast" is supported.')
-      return null
+      throw new Error('Invalid origin. Currently only "Acurast" is supported.')
     }
     if (!address.match(/^5[a-km-zA-HJ-NP-Z1-9]{47}$/)) {
-      console.error(
+      throw new Error(
         'Invalid address format. Please provide a valid AccountId32 address.'
       )
-      return null
     }
     return { origin, address, number }
   }
@@ -368,13 +369,11 @@ export const addCommandDeployments = (program: Command) => {
         options: { dryRun?: boolean; network: CliNetwork }
       ) => {
         const parsed = parseDeploymentId(deploymentId)
-        if (!parsed) return
 
         if (!scriptIpfs.startsWith('ipfs://')) {
-          console.error(
+          throw new Error(
             'Invalid script format. Please provide an IPFS hash starting with "ipfs://"'
           )
-          return
         }
 
         if (options.dryRun) {
@@ -384,9 +383,9 @@ export const addCommandDeployments = (program: Command) => {
           return
         }
 
-        const wallet = await walletFromMnemonic(getEnv('ACURAST_MNEMONIC'), {
-          name: 'AcurastCli',
-        })
+        const { wallet, cleanup } = await getCommandSigner(
+          `set the script of deployment ${deploymentId} on ${options.network} to ${scriptIpfs}`
+        )
 
         const rpcForUpdate = getRpcForNetwork(options.network)
         filelogger.info(`Connecting to ${options.network} RPC: ${rpcForUpdate}`)
@@ -401,17 +400,21 @@ export const addCommandDeployments = (program: Command) => {
           if (!acurast.api) {
             throw new Error('API not connected')
           }
-          const txHash = await editScript(
-            acurast.api,
-            wallet,
-            [MultiOrigin.Acurast, parsed.address, parsed.number],
-            scriptIpfs
-          )
+          // shortcut: SDK editScript strips `ipfs://` and the chain rejects that (InvalidScriptValue), so the CLI sends the extrinsic itself; switch back to editScript once acurast-typescript-sdk!68 is released.
+          const txHash = (
+            await getDefaultQueue(acurast.api, wallet).enqueue(
+              acurast.api.tx.acurastMarketplace.editScript(
+                [{ acurast: parsed.address }, parsed.number],
+                stringToHex(scriptIpfs)
+              )
+            )
+          ).toString()
           spinner.succeed(`Script updated successfully`)
           console.log('Transaction ID:', txHash)
         } catch (error) {
           spinner.fail(`Failed to update script: ${error}`)
         } finally {
+          cleanup()
           await acurast.disconnect()
         }
       }
@@ -446,13 +449,11 @@ export const addCommandDeployments = (program: Command) => {
         options: { dryRun?: boolean; network: CliNetwork }
       ) => {
         const parsed = parseDeploymentId(deploymentId)
-        if (!parsed) return
 
         if (!newEditorAddress.match(/^5[a-km-zA-HJ-NP-Z1-9]{47}$/)) {
-          console.error(
+          throw new Error(
             'Invalid editor address. Please provide a valid AccountId32 address.'
           )
-          return
         }
 
         if (options.dryRun) {
@@ -462,9 +463,9 @@ export const addCommandDeployments = (program: Command) => {
           return
         }
 
-        const wallet = await walletFromMnemonic(getEnv('ACURAST_MNEMONIC'), {
-          name: 'AcurastCli',
-        })
+        const { wallet, cleanup } = await getCommandSigner(
+          `hand editor rights of deployment ${deploymentId} on ${options.network} to ${newEditorAddress}`
+        )
 
         const rpcForUpdate = getRpcForNetwork(options.network)
         filelogger.info(`Connecting to ${options.network} RPC: ${rpcForUpdate}`)
@@ -479,17 +480,21 @@ export const addCommandDeployments = (program: Command) => {
           if (!acurast.api) {
             throw new Error('API not connected')
           }
-          const txHash = await transferEditor(
-            acurast.api,
-            wallet,
-            [MultiOrigin.Acurast, parsed.address, parsed.number],
-            newEditorAddress
-          )
+          // shortcut: SDK transferEditor passes `{ Some: address }`, which polkadot.js cannot encode, so the CLI sends the extrinsic itself; switch back to transferEditor once acurast-typescript-sdk!68 is released.
+          const txHash = (
+            await getDefaultQueue(acurast.api, wallet).enqueue(
+              acurast.api.tx.acurastMarketplace.transferEditor(
+                [{ acurast: parsed.address }, parsed.number],
+                newEditorAddress
+              )
+            )
+          ).toString()
           spinner.succeed(`Editor permissions transferred successfully`)
           console.log('Transaction ID:', txHash)
         } catch (error) {
           spinner.fail(`Failed to transfer editor permissions: ${error}`)
         } finally {
+          cleanup()
           await acurast.disconnect()
         }
       }
