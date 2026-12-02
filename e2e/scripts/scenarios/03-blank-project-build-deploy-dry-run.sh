@@ -25,8 +25,8 @@ EOF
 
 assert_json_key "acurast.json" "projects.e2e-existing"
 
-npm install --silent
-npm run build --silent
+npm ci --no-audit --no-fund
+npm run build
 assert_file "dist/bundle.js"
 
 CODE=0
