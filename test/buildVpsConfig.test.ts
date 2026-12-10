@@ -38,6 +38,8 @@ describe('resolveVpsOptions', () => {
         VPS_HTTP_PORT: '8080',
         VPS_NETWORK: 'mainnet',
         VPS_MAX_COST_PER_EXECUTION: '123',
+        VPS_LABEL: 'myapp',
+        VPS_SUFFIX: 'tunnel.example.com',
       }
     )
     expect(resolved).toMatchObject({
@@ -52,6 +54,8 @@ describe('resolveVpsOptions', () => {
       httpPort: '8080',
       network: 'mainnet',
       maxCostPerExecution: '123',
+      label: 'myapp',
+      suffix: 'tunnel.example.com',
     })
   })
 
@@ -89,9 +93,19 @@ describe('buildVpsConfig', () => {
     expect(domain).toBe(`${clientId}.canary.acu.run`)
     expect(sshCommand).toContain(`root@${domain}`)
 
-    // The tunnel key is generated locally; NETWORK steers tunnel.py's relays.
+    // The tunnel key is generated locally; NETWORK steers tunnel.py's relays,
+    // and the suffix is always passed so the bundle serves `domain`.
     const keys = envVars.map((v) => v.key)
-    expect(keys).toEqual(['TUNNEL_KEY', 'SSH_AUTHORIZED_KEY', 'NETWORK'])
+    expect(keys).toEqual([
+      'TUNNEL_KEY',
+      'SSH_AUTHORIZED_KEY',
+      'NETWORK',
+      'DOMAIN_SUFFIX_CANARY',
+    ])
+    expect(envVars).toContainEqual({
+      key: 'DOMAIN_SUFFIX_CANARY',
+      value: 'canary.acu.run',
+    })
     expect(envVars).toContainEqual({ key: 'NETWORK', value: 'canary' })
     expect(envVars).toContainEqual({
       key: 'SSH_AUTHORIZED_KEY',
@@ -128,7 +142,7 @@ describe('buildVpsConfig', () => {
       httpPort: '8080',
       network: 'mainnet',
     })
-    expect(domain).toMatch(/\.acu\.run$/)
+    expect(domain).toMatch(/^[0-9a-f]{16}\.mainnet\.acu\.run$/)
     expect(envVars).toContainEqual({ key: 'NETWORK', value: 'mainnet' })
     expect(envVars).toContainEqual({
       key: 'CALLBACK_URL',
@@ -145,6 +159,61 @@ describe('buildVpsConfig', () => {
     expect(config.network).toBe('devnet')
     expect(envVars).toContainEqual({ key: 'NETWORK', value: 'canary' })
     expect(domain).toBe(`${clientId}.canary.acu.run`)
+  })
+
+  test('a label replaces the client id in the domain', () => {
+    const { envVars, domain, sshCommand, config, clientId } = buildVpsConfig({
+      authorizedSshKey: SSH_KEY,
+      network: 'mainnet',
+      label: 'MyApp',
+    })
+    expect(domain).toBe('myapp.mainnet.acu.run')
+    expect(sshCommand).toContain('-servername myapp.mainnet.acu.run')
+    expect(envVars).toContainEqual({ key: 'TUNNEL_LABEL', value: 'myapp' })
+    expect(config.includeEnvironmentVariables).toEqual(
+      expect.arrayContaining(['TUNNEL_LABEL', 'DOMAIN_SUFFIX_MAINNET'])
+    )
+    // The project name stays unique per deployment.
+    expect(config.projectName).toBe(`vps-${clientId}`)
+  })
+
+  test('devnet with a label uses the canary zone', () => {
+    const { domain } = buildVpsConfig({
+      authorizedSshKey: SSH_KEY,
+      network: 'devnet',
+      label: 'myapp',
+    })
+    expect(domain).toBe('myapp.canary.acu.run')
+  })
+
+  test('--suffix overrides the network default', () => {
+    const { envVars, domain, clientId } = buildVpsConfig({
+      authorizedSshKey: SSH_KEY,
+      network: 'mainnet',
+      suffix: 'Tunnel.Example.com',
+    })
+    expect(domain).toBe(`${clientId}.tunnel.example.com`)
+    expect(envVars).toContainEqual({
+      key: 'DOMAIN_SUFFIX_MAINNET',
+      value: 'tunnel.example.com',
+    })
+  })
+
+  test('rejects a label or suffix that breaks the rules', () => {
+    const base = { authorizedSshKey: SSH_KEY }
+    for (const label of [
+      'ab',
+      '-abc',
+      'abc-',
+      'xn--abc',
+      'my_app',
+      '0123456789abcdef',
+    ]) {
+      expect(() => buildVpsConfig({ ...base, label })).toThrow(/Invalid label/)
+    }
+    for (const suffix of ['localhost', 'acu run', 'https://acu.run']) {
+      expect(() => buildVpsConfig({ ...base, suffix })).toThrow(/--suffix/)
+    }
   })
 
   test('parses duration strings and reward', () => {

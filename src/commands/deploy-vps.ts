@@ -14,6 +14,7 @@ import {
   type VpsOptions,
 } from '../util/buildVpsConfig.js'
 import { persistVpsOptionsToEnv } from '../util/persistVpsEnv.js'
+import { vpsPreflight } from '../util/vpsPreflight.js'
 import { validateCliConfig } from '../util/validateCliConfig.js'
 import { executeDeployFlow } from './deploy.js'
 import { CLI_NETWORKS } from '../config.js'
@@ -259,6 +260,18 @@ export const addCommandDeployVps = (deployCmd: Command) => {
     )
     .addOption(
       new Option(
+        '--label <label>',
+        'Serve the VPS at <label>.<suffix> instead of a random name. The deploying account must have claimed the label on chain.'
+      )
+    )
+    .addOption(
+      new Option(
+        '--suffix <suffix>',
+        'Tunnel domain suffix. Default: mainnet.acu.run on mainnet, canary.acu.run on canary and devnet'
+      )
+    )
+    .addOption(
+      new Option(
         '--max-cost-per-execution <amount>',
         'Maximum reward paid per execution (in the smallest token unit)'
       )
@@ -358,6 +371,11 @@ export const addCommandDeployVps = (deployCmd: Command) => {
         )
         log(`  Network:  ${config.network}`)
         log(`  Tunnel:   ${toAcurastColor(`https://${domain}`)}`)
+        if (vpsOptions.label !== undefined) {
+          log(
+            `            The deploying account must own the label on chain, or the relay refuses the tunnel.`
+          )
+        }
         if (config.benchmarkFilters) {
           const activeFilters = Object.fromEntries(
             Object.entries(config.benchmarkFilters).filter(
@@ -402,7 +420,16 @@ export const addCommandDeployVps = (deployCmd: Command) => {
 
             // Start delay (~3 min) + rootfs download and setup on the device.
             await waitForVpsReady(domain, sshCommand, log, 15 * 60_000, webUrl)
-          }
+          },
+          ({ api, address }) =>
+            vpsPreflight({
+              api,
+              address,
+              label: plan.label,
+              suffix: plan.suffix,
+              defaultSuffix: plan.defaultSuffix,
+              network: config.network,
+            })
         )
       }
     )

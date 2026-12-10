@@ -9,7 +9,8 @@ const formatEnvValue = (value: string): string =>
 /**
  * Write the given options as `VPS_*` entries to `.env` (creating it if
  * needed). Existing `VPS_*` lines are updated in place; everything else in
- * the file is preserved. Returns the env keys that were written.
+ * the file is preserved. The label is never written. Returns the env keys that
+ * were written.
  */
 export const persistVpsOptionsToEnv = (
   options: VpsOptions,
@@ -18,7 +19,9 @@ export const persistVpsOptionsToEnv = (
   const entries = (
     Object.entries(VPS_ENV_MAPPING) as [keyof VpsOptions, string][]
   )
-    .filter(([key]) => options[key] !== undefined)
+    // A label names one VPS: saving it would make the next run reuse the name
+    // while this VPS may still be serving it.
+    .filter(([key]) => key !== 'label' && options[key] !== undefined)
     .map(([key, envKey]) => [envKey, String(options[key])] as const)
 
   if (entries.length === 0) {

@@ -2,6 +2,7 @@ import { parseByteSize, MIN_EXECUTION_DURATION_MS } from '@acurast/sdk/chain'
 import type { AcurastProjectConfig, EnvVar } from '@acurast/sdk/types'
 import {
   buildVpsJob,
+  VPS_DOMAIN_SUFFIX,
   VPS_IMAGE_PRESETS,
   type VpsImageName,
 } from '@acurast/vps'
@@ -16,16 +17,6 @@ export const DEFAULT_VPS_MAX_COST_PER_EXECUTION = 48_686_320_000
 
 export const VPS_IMAGE_NAMES = Object.keys(VPS_IMAGE_PRESETS)
 
-/**
- * Domain suffix the tunnel relay serves per network (mirrors the pinned
- * tunnel bundle's `NETWORKS` table). Devnet rides on the canary relays.
- */
-const VPS_DOMAIN_SUFFIX: Record<CliNetwork, string> = {
-  mainnet: 'acu.run',
-  canary: 'canary.acu.run',
-  devnet: 'canary.acu.run',
-}
-
 export interface VpsOptions {
   image?: string
   minMemory?: string
@@ -38,6 +29,10 @@ export interface VpsOptions {
   httpPort?: string | number
   network?: string
   maxCostPerExecution?: string | number
+  /** Name claimed on chain: the VPS is served at `<label>.<suffix>`. */
+  label?: string
+  /** Tunnel domain suffix; defaults to the network's zone (e.g. `mainnet.acu.run`). */
+  suffix?: string
 }
 
 export const VPS_ENV_MAPPING: Record<keyof VpsOptions, string> = {
@@ -52,6 +47,8 @@ export const VPS_ENV_MAPPING: Record<keyof VpsOptions, string> = {
   httpPort: 'VPS_HTTP_PORT',
   network: 'VPS_NETWORK',
   maxCostPerExecution: 'VPS_MAX_COST_PER_EXECUTION',
+  label: 'VPS_LABEL',
+  suffix: 'VPS_SUFFIX',
 }
 
 /**
@@ -98,10 +95,16 @@ export interface VpsPlan {
   envVars: EnvVar[]
   /** Precomputed tunnel clientId (the tunnel key is generated locally). */
   clientId: string
-  /** Full tunnel domain, e.g. `abc123.canary.acu.run`. */
+  /** Full tunnel domain, e.g. `myapp.mainnet.acu.run` or `abc123.canary.acu.run`. */
   domain: string
   /** Ready-to-paste SSH connect command for the VPS. */
   sshCommand: string
+  /** Picked name, lowercased; undefined without --label. */
+  label?: string
+  /** Suffix the VPS is served under. */
+  suffix: string
+  /** Default suffix of the network: its zone of the name registry. */
+  defaultSuffix: string
 }
 
 export const buildVpsConfig = (options: VpsOptions): VpsPlan => {
@@ -141,10 +144,21 @@ export const buildVpsConfig = (options: VpsOptions): VpsPlan => {
   // The tunnel bundle only knows mainnet/canary relays; devnet rides on canary.
   const tunnelNetwork = network === 'devnet' ? 'canary' : network
 
+  if (
+    options.suffix !== undefined &&
+    !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(options.suffix.trim())
+  ) {
+    throw new Error(
+      `Invalid --suffix: "${options.suffix}" (expected a domain, e.g. mainnet.acu.run)`
+    )
+  }
+
   const plan = buildVpsJob({
     sshKey: options.authorizedSshKey,
     image: imageName,
     network: tunnelNetwork,
+    label: options.label,
+    domainSuffix: options.suffix?.trim().toLowerCase(),
     // The SDK defaults to a 3-minute lead, which the CLI validator flags as
     // risky (< 5 minutes).
     startAt: { msFromNow: 300_000 },
@@ -185,8 +199,22 @@ export const buildVpsConfig = (options: VpsOptions): VpsPlan => {
     network,
   } as AcurastProjectConfig & { network: CliNetwork }
 
-  const domain = `${plan.clientId}.${VPS_DOMAIN_SUFFIX[network]}`
+  const domain = plan.domain
+  // domain = <label or clientId>.<suffix>
+  const firstDot = domain.indexOf('.')
+  const label =
+    options.label !== undefined ? domain.slice(0, firstDot) : undefined
+  const suffix = domain.slice(firstDot + 1)
   const sshCommand = `ssh -o ProxyCommand='openssl s_client -quiet -servername ${domain} -connect ${domain}:443' root@${domain}`
 
-  return { config, envVars: plan.envVars, clientId: plan.clientId, domain, sshCommand }
+  return {
+    config,
+    envVars: plan.envVars,
+    clientId: plan.clientId,
+    domain,
+    sshCommand,
+    label,
+    suffix,
+    defaultSuffix: VPS_DOMAIN_SUFFIX[tunnelNetwork],
+  }
 }

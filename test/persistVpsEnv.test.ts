@@ -20,6 +20,18 @@ describe('persistVpsOptionsToEnv', () => {
     expect(content).not.toContain('VPS_SSH_PASSWORD')
   })
 
+  test('saves the suffix but never the label', () => {
+    const envPath = tmpEnvPath()
+    const written = persistVpsOptionsToEnv(
+      { label: 'myapp', suffix: 'tunnel.example.com' },
+      envPath
+    )
+    expect(written).toEqual(['VPS_SUFFIX'])
+    const content = readFileSync(envPath, 'utf-8')
+    expect(content).toContain('VPS_SUFFIX=tunnel.example.com')
+    expect(content).not.toContain('VPS_LABEL')
+  })
+
   test('updates existing keys and preserves unrelated lines', () => {
     const envPath = tmpEnvPath()
     writeFileSync(

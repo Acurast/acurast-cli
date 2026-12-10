@@ -429,7 +429,13 @@ export async function executeDeployFlow(
   beforeExit?: (info: {
     jobId?: unknown
     jobIdString?: string
-  }) => void | Promise<void>
+  }) => void | Promise<void>,
+  /**
+   * Checks run once the signer is known, on the open chain connection, before
+   * the balance checks and before anything is submitted (also on a dry run).
+   * Throw to stop the deployment.
+   */
+  preflight?: (info: { api: ApiPromise; address: string }) => Promise<void>
 ): Promise<void> {
   const log = consoleOutput(options.output)
   const toAcurastColor = (text: string) => {
@@ -508,7 +514,14 @@ export async function executeDeployFlow(
 
   filelogger.debug(`Balance: ${balance} ${symbol}`)
 
-  await api.disconnect()
+  try {
+    await preflight?.({ api, address: wallet.address })
+  } catch (e) {
+    spinner.stop()
+    throw e
+  } finally {
+    await api.disconnect()
+  }
 
   spinner.stop()
 

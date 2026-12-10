@@ -325,28 +325,44 @@ Running `acurast deploy vps` without flags starts an interactive wizard that ask
 
 ### Options
 
-| Flag                        | Env var                      | Description                                                                                   |
-| --------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------- |
-| `--image <alias>`           | `VPS_IMAGE`                  | Image preset. Currently `ubuntu` (25.10, proot-distro rootfs, aarch64).                       |
-| `--min-memory <size>`       | `VPS_MIN_MEMORY`             | Minimum total RAM of the processor (e.g. `2GB`).                                              |
-| `--min-storage <size>`      | `VPS_MIN_STORAGE`            | Minimum available storage (e.g. `10GB`).                                                      |
-| `--min-compute-score <n>`   | `VPS_MIN_COMPUTE_SCORE`      | Minimum CPU single-core benchmark score.                                                      |
-| `--min-cpu-multi-score <n>` | `VPS_MIN_CPU_MULTI_SCORE`    | Minimum CPU multi-core benchmark score.                                                       |
-| `--authorized-ssh-key <k>`  | `VPS_AUTHORIZED_SSH_KEY`     | SSH public key appended to `/root/.ssh/authorized_keys`. Required — the VPS is key-auth only. |
-| `--duration <dur>`          | `VPS_DURATION`               | How long the VPS runs (e.g. `1h`, `24h`, `2d`). Default `24h`.                                |
-| `--callback-url <url>`      | `VPS_CALLBACK_URL`           | Optional webhook receiving `log`/`started`/`error` events as JSON.                            |
-| `--http-port <port>`        | `VPS_HTTP_PORT`              | Also serve plain HTTP from this VPS port on the same tunnel subdomain (>= 1024).              |
-| `--network <net>`           | `VPS_NETWORK`                | `mainnet`, `canary` (default) or `devnet`.                                                    |
-| `--max-cost-per-execution`  | `VPS_MAX_COST_PER_EXECUTION` | Reward per execution in the smallest token unit.                                              |
+| Flag                        | Env var                      | Description                                                                                               |
+| --------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `--image <alias>`           | `VPS_IMAGE`                  | Image preset. Currently `ubuntu` (25.10, proot-distro rootfs, aarch64).                                   |
+| `--min-memory <size>`       | `VPS_MIN_MEMORY`             | Minimum total RAM of the processor (e.g. `2GB`).                                                          |
+| `--min-storage <size>`      | `VPS_MIN_STORAGE`            | Minimum available storage (e.g. `10GB`).                                                                  |
+| `--min-compute-score <n>`   | `VPS_MIN_COMPUTE_SCORE`      | Minimum CPU single-core benchmark score.                                                                  |
+| `--min-cpu-multi-score <n>` | `VPS_MIN_CPU_MULTI_SCORE`    | Minimum CPU multi-core benchmark score.                                                                   |
+| `--authorized-ssh-key <k>`  | `VPS_AUTHORIZED_SSH_KEY`     | SSH public key appended to `/root/.ssh/authorized_keys`. Required — the VPS is key-auth only.             |
+| `--duration <dur>`          | `VPS_DURATION`               | How long the VPS runs (e.g. `1h`, `24h`, `2d`). Default `24h`.                                            |
+| `--callback-url <url>`      | `VPS_CALLBACK_URL`           | Optional webhook receiving `log`/`started`/`error` events as JSON.                                        |
+| `--http-port <port>`        | `VPS_HTTP_PORT`              | Also serve plain HTTP from this VPS port on the same tunnel subdomain (>= 1024).                          |
+| `--network <net>`           | `VPS_NETWORK`                | `mainnet`, `canary` (default) or `devnet`.                                                                |
+| `--max-cost-per-execution`  | `VPS_MAX_COST_PER_EXECUTION` | Reward per execution in the smallest token unit.                                                          |
+| `--label <label>`           | `VPS_LABEL`                  | Serve the VPS at `<label>.<suffix>` instead of `<clientId>.<suffix>` (see [Picked names](#picked-names)). |
+| `--suffix <suffix>`         | `VPS_SUFFIX`                 | Tunnel domain suffix. Default `mainnet.acu.run` on mainnet, `canary.acu.run` on canary and devnet.        |
 
-Flags win over `VPS_*` environment variables (which can live in your `.env`); the wizard only asks for values that neither provides. At the end of the wizard the CLI offers to save your answers to `.env` as `VPS_*` variables, so subsequent runs skip the questions. `--dry-run`, `--non-interactive`, `--exit-early` and `--output json` work like they do for `acurast deploy`.
+Flags win over `VPS_*` environment variables (which can live in your `.env`); the wizard only asks for values that neither provides. At the end of the wizard the CLI offers to save your answers to `.env` as `VPS_*` variables, so subsequent runs skip the questions. The label is never saved: it names one VPS. `--dry-run`, `--non-interactive`, `--exit-early` and `--output json` work like they do for `acurast deploy`.
+
+### Picked names
+
+By default the VPS gets a random-looking name, `<clientId>.mainnet.acu.run`. To serve it at a readable name such as `myapp.mainnet.acu.run`, first claim the label `myapp` on chain with the deploying account, in the zone `mainnet.acu.run` (or `canary.acu.run` on canary and devnet). Then pass it:
+
+```bash
+acurast deploy vps --network mainnet --label myapp --authorized-ssh-key "ssh-ed25519 AAAA... user@host"
+```
+
+The CLI checks the label rules before deploying: 3 to 63 characters of `a-z`, `0-9` and `-`, no leading or trailing `-`, no `xn--` prefix, and not exactly 16 hex characters. Upper case is lowered.
+
+Before anything is submitted (also with `--dry-run`), the CLI checks on chain that the suffix is a zone of the name registry and that the deploying account owns the label in it. Otherwise the relay would refuse the tunnel and the VPS would run, and be paid for, without being reachable. A label only works in a registry zone: with a suffix of your own the VPS is always served at `<clientId>.<suffix>`.
+
+With a suffix of your own, the CLI checks its DNS the same way: a wildcard `*.<suffix>` record must resolve, and `_acu.<suffix>` must hold the TXT record for the deploying account. The error message gives the exact TXT value to add.
 
 ### Connecting
 
-The tunnel keypair is generated locally and the clientId (the subdomain) is derived from it, so the CLI knows the hostname upfront — it is shown in the deploy summary as `https://<clientId>.<domain>`. After the deployment is submitted, the CLI polls the tunnel until Dropbear answers and then prints the connect command:
+The tunnel keypair is generated locally and the clientId (the subdomain) is derived from it, so the CLI knows the hostname upfront — it is shown in the deploy summary as `https://<clientId>.<suffix>`, or `https://<label>.<suffix>` with `--label`. After the deployment is submitted, the CLI polls the tunnel until Dropbear answers and then prints the connect command:
 
 ```
-ssh -o ProxyCommand='openssl s_client -quiet -servername <clientId>.<domain> -connect <clientId>.<domain>:443' root@<clientId>.<domain>
+ssh -o ProxyCommand='openssl s_client -quiet -servername <host> -connect <host>:443' root@<host>
 ```
 
 SSH is wrapped in TLS behind the tunnel's Let's Encrypt certificate. With `--exit-early` the CLI prints the connect command without waiting. `--callback-url` is optional and additionally delivers `log`/`started`/`error` events to your webhook. With `--http-port`, the same subdomain also serves plain HTTP from that VPS port (protocol multiplexing via sslh).
