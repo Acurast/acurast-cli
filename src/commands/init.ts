@@ -95,7 +95,7 @@ const setupEnvFile = (mode: SigningChoice) => {
   }
 }
 
-const appendGitignoreEntries = () => {
+export const appendGitignoreEntries = () => {
   const hasGitignore = existsSync('./.gitignore')
   if (!hasGitignore) {
     return
@@ -111,7 +111,7 @@ const appendGitignoreEntries = () => {
 
   const hasEnvFileInGitignore = gitignoreContent
     .split('\n')
-    .some((line) => line.startsWith('.env'))
+    .some((line) => ['.env', '/.env', '.env*', '*.env'].includes(line.trim()))
 
   let toAdd = ''
 
